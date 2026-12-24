@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Local databases, crawl exports, and soak logs
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+soak_logs/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Node / Next.js / Cloudflare
+node_modules/
+.next/
+.open-next/
+.wrangler/
+.vinext/
+out/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
