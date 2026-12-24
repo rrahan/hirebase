@@ -1,0 +1,31 @@
+[Unit]
+Description=Hirebase Global Multi-ATS Job Aggregator Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hirebase
+Group=hirebase
+WorkingDirectory=/opt/hirebase
+EnvironmentFile=/opt/hirebase/.env
+ExecStart=/opt/hirebase/.venv/bin/hirebase-aggregator \
+    --cache-db /opt/hirebase/data/local_cache.db \
+    --remote turso \
+    run-daemon \
+    --poll-limit 40 \
+    --gc-limit 4 \
+    --gc-hours 24 \
+    --retention-days 14 \
+    --sleep-seconds 5 \
+    --concurrency 6
+Restart=on-failure
+RestartSec=15
+MemoryMax=768M
+Nice=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hirebase-aggregator
+
+[Install]
+WantedBy=multi-user.target
