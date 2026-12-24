@@ -1,0 +1,11 @@
+name = "hirebase-edge-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+SITE_URL = "https://hirebase.example.com"
+
+# Set secrets via:
+#   npx wrangler secret put TURSO_DATABASE_URL
+#   npx wrangler secret put TURSO_AUTH_TOKEN
