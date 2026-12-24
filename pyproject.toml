@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 workday-discovery = "workday_discovery.cli:main"
+hirebase-aggregator = "aggregator.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["workday_discovery*", "aggregator*"]
