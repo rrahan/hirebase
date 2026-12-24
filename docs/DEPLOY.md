@@ -59,11 +59,12 @@ Run the soak test **from the actual GCP `e2-micro` egress IP** before enabling 2
 ```bash
 source /opt/hirebase/.venv/bin/activate
 python scripts/soak_test.py \
-  --portals data/active_portals.json \
+  --portals-json data/active_portals.json \
   --pods wd1,wd3,wd5 \
   --stages 0.5,1.0,1.5,2.0 \
-  --stage-minutes 60 \
-  --log soak_logs/soak.jsonl
+  --seconds-per-stage 64800 \
+  --cooldown-seconds 60 \
+  --out-jsonl soak_logs/soak_report.jsonl
 ```
 
 Go/No-Go thresholds built into the script:
