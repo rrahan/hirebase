@@ -70,7 +70,13 @@ class CurlHttpTransport:
         headers: dict[str, str],
     ) -> tuple[int, dict[str, str], str]:
         if self._curl is not None:
-            resp = await self._curl.post(url, json=payload, headers=headers, allow_redirects=False)
+            resp = await self._curl.post(
+                url,
+                json=payload,
+                headers=headers,
+                allow_redirects=False,
+                discard_cookies=True,
+            )
             return resp.status_code, dict(resp.headers), resp.text
         assert self._httpx is not None
         resp = await self._httpx.post(url, json=payload, headers=headers)
@@ -82,7 +88,12 @@ class CurlHttpTransport:
         headers: dict[str, str],
     ) -> tuple[int, dict[str, str], str]:
         if self._curl is not None:
-            resp = await self._curl.get(url, headers=headers, allow_redirects=False)
+            resp = await self._curl.get(
+                url,
+                headers=headers,
+                allow_redirects=False,
+                discard_cookies=True,
+            )
             return resp.status_code, dict(resp.headers), resp.text
         assert self._httpx is not None
         resp = await self._httpx.get(url, headers=headers)

@@ -29,15 +29,25 @@ class PodMetrics:
 
     statuses: Counter[str] = field(default_factory=Counter)
     http_codes: Counter[int] = field(default_factory=Counter)
+    error_types: Counter[str] = field(default_factory=Counter)
     latencies_ms: list[float] = field(default_factory=list)
     est_outbound_bytes: int = 0
     total_requests: int = 0
 
-    def record(self, status_label: str, http_code: int | None, latency_ms: float, outbound_bytes: int) -> None:
+    def record(
+        self,
+        status_label: str,
+        http_code: int | None,
+        latency_ms: float,
+        outbound_bytes: int,
+        error_type: str | None = None,
+    ) -> None:
         self.total_requests += 1
         self.statuses[status_label] += 1
         if http_code is not None:
             self.http_codes[http_code] += 1
+        if error_type:
+            self.error_types[error_type] += 1
         # Cap stored latency sample buffer so 72h runs stay tiny in 1 GB RAM
         if len(self.latencies_ms) < 50_000:
             self.latencies_ms.append(latency_ms)
@@ -55,6 +65,7 @@ class PodMetrics:
             "maintenance": self.statuses.get(ValidationStatus.MAINTENANCE.value, 0),
             "invalid": self.statuses.get(ValidationStatus.INVALID.value, 0),
             "errors": self.statuses.get(ValidationStatus.ERROR.value, 0),
+            "error_types": dict(self.error_types.most_common(5)),
             "throttle_pct": round(throttle_pct, 3),
             "p50_ms": round(percentile(self.latencies_ms, 50), 1),
             "p95_ms": round(percentile(self.latencies_ms, 95), 1),
@@ -191,6 +202,7 @@ async def _run_pod_stage(
     target_rps: float,
     duration_s: float,
     metrics: PodMetrics | None = None,
+    inflight_sem: asyncio.Semaphore | None = None,
 ) -> PodMetrics:
     metrics = metrics if metrics is not None else PodMetrics()
     if not portals or target_rps <= 0 or duration_s <= 0:
@@ -206,13 +218,17 @@ async def _run_pod_stage(
         t0 = time.monotonic()
         est_bytes = estimate_outbound_bytes(p["cxs_url"], p["host"])
         try:
-            code, headers, body = await client.post_jobs(p["cxs_url"], origin_host=p["host"])
+            if inflight_sem is not None:
+                async with inflight_sem:
+                    code, headers, body = await client.post_jobs(p["cxs_url"], origin_host=p["host"])
+            else:
+                code, headers, body = await client.post_jobs(p["cxs_url"], origin_host=p["host"])
             latency = (time.monotonic() - t0) * 1000.0
             res = classify_cxs_response(code, headers, body, p["portal_key"])
             metrics.record(res.status.value, code, latency, est_bytes)
-        except Exception:
+        except Exception as exc:
             latency = (time.monotonic() - t0) * 1000.0
-            metrics.record(ValidationStatus.ERROR.value, None, latency, est_bytes)
+            metrics.record(ValidationStatus.ERROR.value, None, latency, est_bytes, error_type=type(exc).__name__)
 
     while time.monotonic() < end_at:
         now = time.monotonic()
@@ -240,24 +256,48 @@ async def _heartbeat_loop(
     stop_event: asyncio.Event,
     live_jsonl: Path | None = None,
 ) -> None:
+    last_wall = time.monotonic()
+    last_cpu = time.process_time()
     while not stop_event.is_set():
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=interval_s)
             break
         except TimeoutError:
             pass
+        now_wall = time.monotonic()
+        now_cpu = time.process_time()
+        cpu_pct = round((now_cpu - last_cpu) / max(now_wall - last_wall, 0.001) * 100.0, 1)
+        last_wall, last_cpu = now_wall, now_cpu
         ts = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
         rss = get_rss_mb()
         parts = []
-        snap: dict[str, Any] = {"ts": ts, "stage": stage_num, "target_rps": target_rps, "rss_mb": rss, "pods": {}}
+        snap: dict[str, Any] = {
+            "ts": ts,
+            "stage": stage_num,
+            "target_rps": target_rps,
+            "cpu_pct": cpu_pct,
+            "rss_mb": rss,
+            "pods": {},
+        }
         for pod, m in sorted(live_metrics.items()):
             ok = m.statuses.get(ValidationStatus.ACTIVE.value, 0)
             r429 = m.statuses.get(ValidationStatus.RATE_LIMITED.value, 0)
             r403 = m.http_codes.get(403, 0)
             err = m.statuses.get(ValidationStatus.ERROR.value, 0)
-            parts.append(f"{pod}(req={m.total_requests} ok={ok} 429={r429} 403={r403} err={err})")
-            snap["pods"][pod] = {"req": m.total_requests, "ok": ok, "429": r429, "403": r403, "err": err}
-        print(f"[{ts}] stage={stage_num} rps={target_rps} rss={rss}MB | " + " ".join(parts), flush=True)
+            err_detail = ""
+            if m.error_types:
+                top_name, top_n = m.error_types.most_common(1)[0]
+                err_detail = f"[{top_name}:{top_n}]"
+            parts.append(f"{pod}(req={m.total_requests} ok={ok} 429={r429} 403={r403} err={err}{err_detail})")
+            snap["pods"][pod] = {
+                "req": m.total_requests,
+                "ok": ok,
+                "429": r429,
+                "403": r403,
+                "err": err,
+                "error_types": dict(m.error_types.most_common(3)),
+            }
+        print(f"[{ts}] stage={stage_num} rps={target_rps} cpu={cpu_pct}% rss={rss}MB | " + " ".join(parts), flush=True)
         if live_jsonl is not None:
             with live_jsonl.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(snap) + "\n")
@@ -271,30 +311,41 @@ async def run_soak_test(
     out_jsonl: Path,
     cooldown_s: float = 10.0,
     heartbeat_s: float = 0.0,
+    max_inflight: int = 10,
 ) -> dict[str, Any]:
     """Run sequential RPS ramp stages across target pods and emit JSONL + final verdict."""
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     stage_reports: list[dict[str, Any]] = []
     live_jsonl = out_jsonl.with_suffix(".heartbeat.jsonl") if heartbeat_s > 0 else None
 
-    async with CxsClient(timeout=15.0, use_curl_cffi=True) as client:
-        for stage_idx, target_rps in enumerate(stages):
-            started_at = datetime.now(UTC).isoformat(timespec="seconds")
-            t0 = time.monotonic()
-            sorted_pods = sorted(portals_by_pod.items())
-            live_metrics = {pod: PodMetrics() for pod, _ in sorted_pods}
-            stop_hb = asyncio.Event()
-            hb_task = (
-                asyncio.create_task(
-                    _heartbeat_loop(stage_idx + 1, target_rps, live_metrics, heartbeat_s, stop_hb, live_jsonl)
-                )
-                if heartbeat_s > 0
-                else None
+    for stage_idx, target_rps in enumerate(stages):
+        started_at = datetime.now(UTC).isoformat(timespec="seconds")
+        t0 = time.monotonic()
+        sorted_pods = sorted(portals_by_pod.items())
+        live_metrics = {pod: PodMetrics() for pod, _ in sorted_pods}
+        inflight_sem = asyncio.Semaphore(max_inflight) if max_inflight > 0 else None
+        stop_hb = asyncio.Event()
+        hb_task = (
+            asyncio.create_task(
+                _heartbeat_loop(stage_idx + 1, target_rps, live_metrics, heartbeat_s, stop_hb, live_jsonl)
             )
+            if heartbeat_s > 0
+            else None
+        )
+        # Fresh CxsClient per stage prevents long-lived session state drift over 48-72h runs.
+        async with CxsClient(timeout=15.0, use_curl_cffi=True) as client:
             try:
                 results = await asyncio.gather(
                     *(
-                        _run_pod_stage(client, pod, portals, target_rps, duration_per_stage_s, live_metrics[pod])
+                        _run_pod_stage(
+                            client,
+                            pod,
+                            portals,
+                            target_rps,
+                            duration_per_stage_s,
+                            live_metrics[pod],
+                            inflight_sem,
+                        )
                         for pod, portals in sorted_pods
                     )
                 )
@@ -302,24 +353,25 @@ async def run_soak_test(
                 stop_hb.set()
                 if hb_task is not None:
                     await hb_task
-            elapsed = time.monotonic() - t0
-            pod_summaries = {
-                pod: res.to_summary(elapsed)
-                for (pod, _), res in zip(sorted_pods, results, strict=True)
-            }
-            report = {
-                "stage": stage_idx + 1,
-                "target_rps": target_rps,
-                "started_at": started_at,
-                "elapsed_s": round(elapsed, 2),
-                "rss_mb": get_rss_mb(),
-                "pods": pod_summaries,
-            }
-            stage_reports.append(report)
-            with out_jsonl.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(report) + "\n")
-            if stage_idx < len(stages) - 1 and cooldown_s > 0:
-                await asyncio.sleep(cooldown_s)
+        elapsed = time.monotonic() - t0
+        pod_summaries = {
+            pod: res.to_summary(elapsed)
+            for (pod, _), res in zip(sorted_pods, results, strict=True)
+        }
+        report = {
+            "stage": stage_idx + 1,
+            "target_rps": target_rps,
+            "started_at": started_at,
+            "elapsed_s": round(elapsed, 2),
+            "rss_mb": get_rss_mb(),
+            "pods": pod_summaries,
+        }
+        stage_reports.append(report)
+        with out_jsonl.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(report) + "\n")
+        print(f"=== Stage {stage_idx + 1} complete ({target_rps} rps) ===", flush=True)
+        if stage_idx < len(stages) - 1 and cooldown_s > 0:
+            await asyncio.sleep(cooldown_s)
 
     verdict = evaluate_go_no_go(stage_reports)
     final = {"completed_at": datetime.now(UTC).isoformat(timespec="seconds"), "stages": stage_reports, "verdict": verdict}
@@ -337,6 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seconds-per-stage", type=float, default=64800.0, help="Duration per stage (default: 64800s = 18h)")
     parser.add_argument("--cooldown-seconds", type=float, default=60.0, help="Cooldown pause between stages")
     parser.add_argument("--max-per-pod", type=int, default=200, help="Sample pool size per pod")
+    parser.add_argument("--max-inflight", type=int, default=10, help="Global semaphore cap on concurrent requests")
     parser.add_argument("--heartbeat-seconds", type=float, default=60.0, help="Live progress log interval (0 to disable)")
     parser.add_argument("--out-jsonl", type=Path, default=Path("soak_logs/soak_report.jsonl"))
     return parser
@@ -363,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
             out_jsonl=args.out_jsonl,
             cooldown_s=args.cooldown_seconds,
             heartbeat_s=args.heartbeat_seconds,
+            max_inflight=args.max_inflight,
         )
     )
     print(json.dumps(result, indent=2))

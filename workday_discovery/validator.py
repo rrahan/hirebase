@@ -205,6 +205,7 @@ class CxsClient:
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
+                discard_cookies=True,
             )
             return resp.status_code, dict(resp.headers), resp.text
 
