@@ -1,7 +1,7 @@
 {
     "name": "hirebase",
     "short_name": "hirebase",
-    "description": "Tech Jobs in Kerala - Find developer, designer, and startup jobs in Technopark, Infopark, and Kerala startups.",
+    "description": "Global job aggregator sourcing openings directly from employer career portals with zero middlemen.",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#191919",
@@ -20,5 +20,5 @@
         "careers",
         "jobs"
     ],
-    "lang": "en-IN"
+    "lang": "en"
 }

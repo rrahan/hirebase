@@ -1,91 +1,98 @@
 "use client";
 
-import { useState, useEffect, useRef, createContext, useContext } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SlidersHorizontal } from "lucide-react";
-import { Spinner } from "@/components/kibo-ui/spinner";
 import { cn } from "@/lib/utils";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+export const DEFAULT_FILTER_OPTIONS = {
+    countries: [
+        { value: "US", label: "United States (US)" },
+        { value: "IN", label: "India (IN)" },
+        { value: "GB", label: "United Kingdom (GB)" },
+        { value: "CA", label: "Canada (CA)" },
+        { value: "DE", label: "Germany (DE)" },
+        { value: "AU", label: "Australia (AU)" },
+        { value: "SG", label: "Singapore (SG)" },
+        { value: "NL", label: "Netherlands (NL)" },
+        { value: "IE", label: "Ireland (IE)" },
+        { value: "FR", label: "France (FR)" },
+        { value: "CH", label: "Switzerland (CH)" },
+        { value: "SE", label: "Sweden (SE)" },
+        { value: "PL", label: "Poland (PL)" },
+        { value: "ES", label: "Spain (ES)" },
+        { value: "JP", label: "Japan (JP)" },
+        { value: "BR", label: "Brazil (BR)" },
+    ],
+    remoteModes: [
+        { value: "remote", label: "Remote" },
+        { value: "hybrid", label: "Hybrid" },
+        { value: "onsite", label: "On-site" },
+    ],
+    tags: [
+        { value: "software", label: "Software" },
+        { value: "data", label: "Data / AI" },
+        { value: "product", label: "Product" },
+        { value: "design", label: "Design" },
+        { value: "security", label: "Security" },
+        { value: "finance", label: "Finance" },
+        { value: "sales", label: "Sales" },
+        { value: "operations", label: "Operations" },
+        { value: "healthcare", label: "Healthcare" },
+        { value: "hr", label: "HR / Recruiting" },
+        { value: "intern", label: "Internship" },
+        { value: "new_grad", label: "New Grad" },
+        { value: "senior", label: "Senior / Lead" },
+        { value: "manager", label: "Manager / Dir" },
+    ],
+    timeTypes: [
+        { value: "full", label: "Full time" },
+        { value: "part", label: "Part time" },
+        { value: "contract", label: "Contract" },
+        { value: "intern", label: "Intern" },
+    ],
+    sinceOptions: [
+        { value: "1h", label: "Last 1 hour" },
+        { value: "24h", label: "Last 24 hours" },
+        { value: "7d", label: "Last 7 days" },
+        { value: "30d", label: "Last 30 days" },
+    ],
+    atsSources: [{ value: "workday", label: "Workday" }],
+};
 
-// Checkbox component with animation
-const FilterCheckbox = ({ checked }) => (
-    <div
-        className={cn(
-            "w-4 h-4 rounded border-2 flex items-center justify-center transition-all duration-150 shrink-0",
-            checked
-                ? "bg-white border-white"
-                : "border-muted-foreground/50 group-hover:border-muted-foreground"
-        )}
-    >
-        {checked && (
-            <motion.svg
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0, opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="w-3 h-3 text-background"
-                viewBox="0 0 12 12"
-                fill="none"
-            >
-                <path
-                    d="M10 3L4.5 8.5L2 6"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                />
-            </motion.svg>
-        )}
-    </div>
-);
-
-// Filter column component - no animation
-const FilterColumn = ({ title, items, selectedItems, onToggle, type = "checkbox" }) => (
+const FilterColumn = ({ title, items, selectedValue, onSelect }) => (
     <div className="flex flex-col gap-2 min-w-0">
-        {/* Column Header */}
         <h3 className="text-xs font-semibold uppercase text-muted-foreground tracking-wider px-3 pb-1 font-outfit">
             {title}
         </h3>
-
-        {/* Column Items */}
-        <div className="flex flex-col gap-0.5 max-h-[240px] overflow-y-auto scrollbar-hide">
+        <div className="flex flex-col gap-0.5 max-h-[210px] overflow-y-auto scrollbar-hide">
             {items.map((item) => {
-                const value = typeof item === "string" ? item : item.value || item.label;
-                const label = typeof item === "string" ? item : item.label;
-                const isSelected = selectedItems.includes(value);
-
+                const isSelected = selectedValue === item.value;
                 return (
                     <button
-                        key={value}
-                        onClick={() => onToggle(value)}
+                        key={item.value}
+                        type="button"
+                        onClick={() => onSelect(isSelected ? "" : item.value)}
                         className={cn(
-                            "flex items-center px-3 py-2 rounded-md",
-                            "transition-colors duration-100 text-left group",
+                            "flex items-center px-3 py-1.5 rounded-md",
+                            "transition-colors duration-100 text-left group cursor-pointer",
                             "hover:bg-secondary/50",
                             isSelected && "bg-secondary"
                         )}
                     >
                         <div className="flex items-center gap-2 flex-1 min-w-0">
-                            {type === "checkbox" && (
-                                <FilterCheckbox checked={isSelected} />
-                            )}
-                            {type === "radio" && (
-                                <div
-                                    className={cn(
-                                        "w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all duration-150 shrink-0",
-                                        isSelected
-                                            ? "border-white"
-                                            : "border-muted-foreground/50 group-hover:border-muted-foreground"
-                                    )}
-                                >
-                                    {isSelected && (
-                                        <div className="w-2 h-2 rounded-full bg-white" />
-                                    )}
-                                </div>
-                            )}
+                            <div
+                                className={cn(
+                                    "w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center transition-all duration-150 shrink-0",
+                                    isSelected
+                                        ? "border-[#149F65]"
+                                        : "border-muted-foreground/50 group-hover:border-muted-foreground"
+                                )}
+                            >
+                                {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-[#149F65]" />}
+                            </div>
                             <span className="text-[13px] text-foreground truncate font-outfit">
-                                {label}
+                                {item.label}
                             </span>
                         </div>
                     </button>
@@ -95,26 +102,26 @@ const FilterColumn = ({ title, items, selectedItems, onToggle, type = "checkbox"
     </div>
 );
 
-// Filter Button Component (goes inside search input)
 export function JobsFilterButton({ isOpen, onClick, totalSelected }) {
     return (
         <motion.button
+            type="button"
             onClick={onClick}
             whileTap={{ scale: 0.98 }}
             className={cn(
-                "flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium font-outfit",
+                "flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium font-outfit cursor-pointer",
                 "bg-transparent text-muted-foreground hover:text-foreground",
                 "transition-all duration-150",
                 isOpen && "text-foreground"
             )}
         >
-            <SlidersHorizontal size={18} className="shrink-0 cursor-pointer" />
-            <span className="hidden sm:inline cursor-pointer">Filters</span>
+            <SlidersHorizontal size={18} className="shrink-0" />
+            <span className="hidden sm:inline">Filters</span>
             {totalSelected > 0 && (
                 <motion.span
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    className="px-1.5 py-0.5 rounded-full bg-foreground text-background text-xs font-semibold min-w-[20px] text-center"
+                    className="px-1.5 py-0.5 rounded-full bg-[#149F65] text-white text-xs font-semibold min-w-[20px] text-center"
                 >
                     {totalSelected}
                 </motion.span>
@@ -123,61 +130,29 @@ export function JobsFilterButton({ isOpen, onClick, totalSelected }) {
     );
 }
 
-// Filter Panel Component (goes below search section, in document flow)
 export function JobsFilterPanel({
     isOpen,
     selectedFilters,
     onFiltersChange,
-    filterOptions,
-    loading,
-    onClearAll
+    onClearAll,
 }) {
-    const toggleFilter = (category, value) => {
-        const current = selectedFilters[category] || [];
-        const isSelected = current.includes(value);
-
-        // For dateRange, only allow one selection (radio behavior)
-        if (category === "dateRange") {
-            onFiltersChange({
-                ...selectedFilters,
-                [category]: isSelected ? [] : [value]
-            });
-        } else {
-            onFiltersChange({
-                ...selectedFilters,
-                [category]: isSelected
-                    ? current.filter((v) => v !== value)
-                    : [...current, value]
-            });
-        }
+    const update = (key, value) => {
+        onFiltersChange({
+            ...selectedFilters,
+            [key]: value,
+        });
     };
 
-    const getTotalSelected = () => {
-        return Object.values(selectedFilters).reduce((acc, arr) => acc + (arr?.length || 0), 0);
-    };
-
-    const totalSelected = getTotalSelected();
+    const totalSelected = Object.values(selectedFilters).filter(Boolean).length;
 
     return (
         <AnimatePresence>
             {isOpen && (
                 <motion.div
-                    initial={{
-                        opacity: 0,
-                        height: 0
-                    }}
-                    animate={{
-                        opacity: 1,
-                        height: "auto"
-                    }}
-                    exit={{
-                        opacity: 0,
-                        height: 0
-                    }}
-                    transition={{
-                        duration: 0.25,
-                        ease: [0.16, 1, 0.3, 1]
-                    }}
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                     className="overflow-hidden"
                 >
                     <div
@@ -187,63 +162,59 @@ export function JobsFilterPanel({
                             "shadow-[0_20px_25px_-5px_rgba(0,0,0,0.15),0_10px_10px_-5px_rgba(0,0,0,0.1)]"
                         )}
                     >
-                        {loading ? (
-                            <div className="flex items-center justify-center py-8">
-                                <Spinner size={20} />
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
+                            <FilterColumn
+                                title="Country"
+                                items={DEFAULT_FILTER_OPTIONS.countries}
+                                selectedValue={selectedFilters.country}
+                                onSelect={(v) => update("country", v)}
+                            />
+                            <FilterColumn
+                                title="Work Mode"
+                                items={DEFAULT_FILTER_OPTIONS.remoteModes}
+                                selectedValue={selectedFilters.remote}
+                                onSelect={(v) => update("remote", v)}
+                            />
+                            <FilterColumn
+                                title="Role Tag"
+                                items={DEFAULT_FILTER_OPTIONS.tags}
+                                selectedValue={selectedFilters.tag}
+                                onSelect={(v) => update("tag", v)}
+                            />
+                            <FilterColumn
+                                title="Posted"
+                                items={DEFAULT_FILTER_OPTIONS.sinceOptions}
+                                selectedValue={selectedFilters.since}
+                                onSelect={(v) => update("since", v)}
+                            />
+                            <FilterColumn
+                                title="Job Type"
+                                items={DEFAULT_FILTER_OPTIONS.timeTypes}
+                                selectedValue={selectedFilters.timeType}
+                                onSelect={(v) => update("timeType", v)}
+                            />
+                            <FilterColumn
+                                title="Source ATS"
+                                items={DEFAULT_FILTER_OPTIONS.atsSources}
+                                selectedValue={selectedFilters.ats}
+                                onSelect={(v) => update("ats", v)}
+                            />
+                        </div>
+
+                        {totalSelected > 0 && (
+                            <div className="mt-4 pt-4 border-t border-border">
+                                <button
+                                    type="button"
+                                    onClick={onClearAll}
+                                    className={cn(
+                                        "w-full px-3 py-2 rounded-lg text-sm font-medium font-outfit",
+                                        "bg-secondary text-foreground hover:bg-secondary/80",
+                                        "transition-colors duration-150 cursor-pointer"
+                                    )}
+                                >
+                                    Clear All Filters
+                                </button>
                             </div>
-                        ) : (
-                            <>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                    {/* Level Column */}
-                                    <FilterColumn
-                                        title="Level"
-                                        items={filterOptions.levels || []}
-                                        selectedItems={selectedFilters.level || []}
-                                        onToggle={(value) => toggleFilter("level", value)}
-                                    />
-
-                                    {/* Location Column */}
-                                    <FilterColumn
-                                        title="Location"
-                                        items={filterOptions.locations || []}
-                                        selectedItems={selectedFilters.location || []}
-                                        onToggle={(value) => toggleFilter("location", value)}
-                                    />
-
-                                    {/* Company Column */}
-                                    <FilterColumn
-                                        title="Company"
-                                        items={filterOptions.companies || []}
-                                        selectedItems={selectedFilters.company || []}
-                                        onToggle={(value) => toggleFilter("company", value)}
-                                    />
-
-                                    {/* Date Posted Column */}
-                                    <FilterColumn
-                                        title="Date Posted"
-                                        items={filterOptions.dateRanges || []}
-                                        selectedItems={selectedFilters.dateRange || []}
-                                        onToggle={(value) => toggleFilter("dateRange", value)}
-                                        type="radio"
-                                    />
-                                </div>
-
-                                {/* Clear Filters Button */}
-                                {totalSelected > 0 && (
-                                    <div className="mt-4 pt-4 border-t border-border">
-                                        <button
-                                            onClick={onClearAll}
-                                            className={cn(
-                                                "w-full px-3 py-2 rounded-lg text-sm font-medium font-outfit",
-                                                "bg-secondary text-foreground hover:bg-secondary/80",
-                                                "transition-colors duration-150 cursor-pointer"
-                                            )}
-                                        >
-                                            Clear All Filters
-                                        </button>
-                                    </div>
-                                )}
-                            </>
                         )}
                     </div>
                 </motion.div>
@@ -252,54 +223,15 @@ export function JobsFilterPanel({
     );
 }
 
-// Main hook for filter state management
 export function useJobsFilter() {
     const [isOpen, setIsOpen] = useState(false);
-    const [filterOptions, setFilterOptions] = useState({
-        levels: [],
-        locations: [],
-        companies: [],
-        dateRanges: []
-    });
-    const [loading, setLoading] = useState(false);
-
-    const fetchFilterOptions = async () => {
-        try {
-            setLoading(true);
-            const response = await fetch(`${API_BASE_URL}/api/v1/jobs/filters`);
-            if (response.ok) {
-                const data = await response.json();
-                if (data.success) {
-                    setFilterOptions(data.data);
-                }
-            }
-        } catch (err) {
-            console.error("Error fetching filter options:", err);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // Fetch filter options when popover opens
-    useEffect(() => {
-        if (isOpen && filterOptions.levels.length === 0) {
-            fetchFilterOptions();
-        }
-    }, [isOpen]);
-
-    const toggleOpen = () => setIsOpen(!isOpen);
-    const close = () => setIsOpen(false);
-
     return {
         isOpen,
-        toggleOpen,
-        close,
-        filterOptions,
-        loading
+        toggleOpen: () => setIsOpen((prev) => !prev),
+        close: () => setIsOpen(false),
     };
 }
 
-// Scrollbar hide styles - add to global CSS or include in component
 export const scrollbarHideStyles = `
     .scrollbar-hide::-webkit-scrollbar {
         display: none;
@@ -311,43 +243,4 @@ export const scrollbarHideStyles = `
     }
 `;
 
-// Legacy combined component for backward compatibility
-export function JobsFilter({ selectedFilters, onFiltersChange }) {
-    const { isOpen, toggleOpen, filterOptions, loading } = useJobsFilter();
-
-    const getTotalSelected = () => {
-        return Object.values(selectedFilters).reduce((acc, arr) => acc + (arr?.length || 0), 0);
-    };
-
-    const clearAllFilters = () => {
-        onFiltersChange({
-            level: [],
-            location: [],
-            company: [],
-            dateRange: []
-        });
-    };
-
-    return (
-        <div className="relative">
-            <JobsFilterButton
-                isOpen={isOpen}
-                onClick={toggleOpen}
-                totalSelected={getTotalSelected()}
-            />
-            <div className="absolute top-full right-0 mt-1 z-50 w-[calc(100vw-3rem)] sm:w-max sm:min-w-[600px] max-w-[800px]">
-                <JobsFilterPanel
-                    isOpen={isOpen}
-                    selectedFilters={selectedFilters}
-                    onFiltersChange={onFiltersChange}
-                    filterOptions={filterOptions}
-                    loading={loading}
-                    onClearAll={clearAllFilters}
-                />
-            </div>
-            <style jsx global>{scrollbarHideStyles}</style>
-        </div>
-    );
-}
-
-export default JobsFilter;
+export default JobsFilterPanel;

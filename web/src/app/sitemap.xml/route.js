@@ -1,14 +1,15 @@
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://hirebase.xyz").replace(/\/+$/, "");
 
 export async function GET() {
+    const now = new Date().toISOString();
     const sitemaps = [
         {
             loc: `${SITE_URL}/sitemap-pages.xml`,
-            lastmod: new Date().toISOString(),
+            lastmod: now,
         },
         {
-            loc: `${SITE_URL}/sitemap-jobs.xml`,
-            lastmod: new Date().toISOString(),
+            loc: `${SITE_URL}/sitemap-companies.xml`,
+            lastmod: now,
         },
     ];
 
@@ -21,13 +22,13 @@ ${sitemaps
     <lastmod>${sitemap.lastmod}</lastmod>
   </sitemap>`
             )
-            .join('\n')}
+            .join("\n")}
 </sitemapindex>`;
 
     return new Response(xml, {
         headers: {
-            'Content-Type': 'application/xml',
-            'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+            "Content-Type": "application/xml",
+            "Cache-Control": "public, max-age=3600, s-maxage=3600",
         },
     });
 }

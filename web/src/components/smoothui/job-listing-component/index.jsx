@@ -1,181 +1,121 @@
 "use client";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { useOnClickOutside } from "usehooks-ts";
-import { useRouter } from "next/navigation";
-import { RaisedButton } from "@/components/ui/raised-button";
 
-export default function JobListingComponent({
-  jobs,
-  className,
-  onJobClick
-}) {
-  const [activeItem, setActiveItem] = useState(null);
-  const ref = useRef(null);
-  const router = useRouter();
+import { ExternalLink, MapPin } from "lucide-react";
+import { formatRelativeTime, safeExternalUrl } from "@/lib/api";
 
-  useOnClickOutside(ref, () => {
-    if (activeItem) {
-      // Update URL back to /jobs when closing
-      window.history.pushState(null, '', '/jobs');
-      setActiveItem(null);
-    }
-  });
+function remoteLabel(remoteType) {
+    if (remoteType === "remote") return "Remote";
+    if (remoteType === "hybrid") return "Hybrid";
+    if (remoteType === "onsite") return "On-site";
+    return null;
+}
 
-  useEffect(() => {
-    function onKeyDown(event) {
-      if (event.key === "Escape" && activeItem) {
-        window.history.pushState(null, '', '/jobs');
-        setActiveItem(null);
-      }
-    }
+export default function JobListingComponent({ jobs, className, onJobClick }) {
+    return (
+        <div className={`relative flex items-start ${className || ""}`}>
+            <div className="relative flex w-full flex-col divide-y divide-border">
+                {jobs.map((job, index) => {
+                    const href = safeExternalUrl(job.redirect_url);
+                    const locationParts = [];
+                    if (job.locations_text) {
+                        locationParts.push(job.locations_text);
+                    }
+                    const extraLocCount = Array.isArray(job.additional_locs) ? job.additional_locs.length : 0;
+                    const mode = remoteLabel(job.remote_type);
+                    const timestamp = job.posted_label || formatRelativeTime(job.sort_at);
+                    const visibleTags = Array.isArray(job.tags) ? job.tags.slice(0, 3) : [];
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeItem]);
+                    return (
+                        <a
+                            key={job.id || `${job.company_slug}-${index}`}
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => onJobClick?.(job)}
+                            className="group flex w-full flex-row items-start sm:items-center gap-4 bg-background p-4 hover:bg-secondary/50 transition-colors font-geist"
+                        >
+                            {/* Logo / monogram */}
+                            <div className="shrink-0 pt-0.5 sm:pt-0">{job.logo}</div>
 
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    if (activeItem) {
-      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-      document.body.style.overflow = 'hidden';
-      document.body.style.paddingRight = `${scrollbarWidth}px`;
-    } else {
-      document.body.style.overflow = '';
-      document.body.style.paddingRight = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-      document.body.style.paddingRight = '';
-    };
-  }, [activeItem]);
+                            {/* Job metadata */}
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="font-medium text-foreground text-sm sm:text-[15px] leading-snug group-hover:text-[#149F65] transition-colors truncate">
+                                        {job.title}
+                                    </div>
+                                    <ExternalLink
+                                        className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100 group-hover:text-[#149F65] transition-all mt-0.5"
+                                        aria-hidden="true"
+                                    />
+                                </div>
 
-  const handleJobClick = (role, index) => {
-    setActiveItem({ ...role, _index: index });
-    // Update URL without navigation (shallow routing)
-    if (role.slug) {
-      window.history.pushState(null, '', `/job/${role.slug}`);
-    }
-    if (onJobClick) {
-      onJobClick(role);
-    }
-  };
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground text-xs">
+                                    <span className="text-foreground/85 font-medium">{job.company_name}</span>
+                                    {locationParts.length > 0 && (
+                                        <>
+                                            <span>·</span>
+                                            <span className="inline-flex items-center gap-1">
+                                                <MapPin className="h-3 w-3 shrink-0" />
+                                                {locationParts[0]}
+                                                {extraLocCount > 0 && (
+                                                    <span className="text-muted-foreground/80">+{extraLocCount}</span>
+                                                )}
+                                            </span>
+                                        </>
+                                    )}
+                                    {job.country_code && (
+                                        <>
+                                            <span>·</span>
+                                            <span>{job.country_code}</span>
+                                        </>
+                                    )}
+                                    {timestamp && (
+                                        <>
+                                            <span>·</span>
+                                            <span>{timestamp}</span>
+                                        </>
+                                    )}
+                                </div>
 
-  // Get apply URL - use website from job data or fallback to company name
-  const getApplyUrl = (job) => {
-    if (job.website) {
-      // Ensure URL has protocol
-      return job.website.startsWith('http') ? job.website : `https://${job.website}`;
-    }
-    // Fallback: generate URL from company name
-    const domain = job.company?.toLowerCase().replace(/\s+/g, '') + '.com';
-    return `https://${domain}`;
-  };
-
-  return (
-    <>
-      <AnimatePresence>
-        {activeItem ? (
-          <motion.div
-            animate={{ opacity: 1 }}
-            className="pointer-events-auto fixed inset-0 z-50 bg-background/80 backdrop-blur-sm"
-            exit={{ opacity: 0 }}
-            initial={{ opacity: 0 }}
-            onClick={() => {
-              window.history.pushState(null, '', '/jobs');
-              setActiveItem(null);
-            }} />
-        ) : null}
-      </AnimatePresence>
-      <AnimatePresence>
-        {activeItem ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              className="flex h-fit w-[95%] max-w-4xl cursor-default flex-col items-start gap-4 overflow-hidden border bg-background p-6 shadow-lg font-geist"
-              layoutId={`workItem-${activeItem.company}-${activeItem._index}`}
-              ref={ref}
-              style={{ borderRadius: 12 }}
-              transition={{ type: "spring", stiffness: 500, damping: 35 }}>
-              <div className="flex w-full items-center gap-4">
-                <motion.div layoutId={`workItemLogo-${activeItem.company}-${activeItem._index}`}>
-                  {activeItem.logo}
-                </motion.div>
-                <div className="flex grow items-center justify-between">
-                  <div className="flex flex-col gap-1">
-                    <motion.div
-                      className="font-medium text-foreground text-base"
-                      layoutId={`workItemCompany-${activeItem.company}-${activeItem._index}`}>
-                      {activeItem.title}
-                    </motion.div>
-                    <motion.div
-                      className="hidden sm:block text-muted-foreground text-sm"
-                      layoutId={`workItemTitle-${activeItem.company}-${activeItem._index}`}>
-                      {activeItem.company} · {activeItem.location} · {activeItem.remote === "Yes" ? "Remote" : activeItem.remote === "Hybrid" ? "Hybrid" : "On-site"}
-                    </motion.div>
-                    <div className="hidden sm:flex flex-row flex-wrap gap-2 text-muted-foreground text-xs mt-1">
-                      {activeItem.level && (
-                        <span className="bg-secondary px-2 py-0.5 rounded">{activeItem.level}</span>
-                      )}
-                      <span className="bg-secondary px-2 py-0.5 rounded">{activeItem.job_time || "Full-time"}</span>
-                      {activeItem.date_posted && (
-                        <span className="bg-secondary px-2 py-0.5 rounded">{activeItem.date_posted}</span>
-                      )}
-                    </div>
-                  </div>
-                  {/* Apply Button */}
-                  <a
-                    href={`mailto:${activeItem.company_email}?subject=Application for ${encodeURIComponent(activeItem.title)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-4 shrink-0"
-                  >
-                    <RaisedButton color="#107A4D">
-                      Apply Now
-                    </RaisedButton>
-                  </a>
-                </div>
-              </div>
-              <motion.div
-                animate={{ opacity: 1 }}
-                className="text-muted-foreground text-sm whitespace-pre-line leading-relaxed max-h-96 overflow-y-auto pr-2"
-                exit={{ opacity: 0, transition: { duration: 0.05 } }}
-                initial={{ opacity: 0 }}
-                layout>
-                {activeItem.job_description}
-              </motion.div>
-            </motion.div>
-          </div>
-        ) : null}
-      </AnimatePresence>
-      <div className={`relative flex items-start ${className || ""}`}>
-        <div className="relative flex w-full flex-col divide-y divide-border">
-          {jobs.map((role, index) => (
-            <motion.div
-              className="group flex w-full cursor-pointer flex-row items-center gap-4 bg-background p-4 hover:bg-secondary/50 transition-colors font-geist"
-              key={`${role.company}-${index}`}
-              layoutId={`workItem-${role.company}-${index}`}
-              onClick={() => handleJobClick(role, index)}
-              style={{ borderRadius: 8 }}
-              transition={{ type: "spring", stiffness: 500, damping: 35 }}>
-              <motion.div layoutId={`workItemLogo-${role.company}-${index}`}>
-                {role.logo}
-              </motion.div>
-              <div className="flex w-full flex-col items-start justify-between gap-0.5">
-                <motion.div
-                  className="font-medium text-foreground text-sm"
-                  layoutId={`workItemCompany-${role.company}-${index}`}>
-                  {role.title}
-                </motion.div>
-                <motion.div
-                  className="text-muted-foreground text-xs"
-                  layoutId={`workItemTitle-${role.company}-${index}`}>
-                  {role.company} · {role.location}{role.date_posted && ` · Posted on ${role.date_posted}`}
-                </motion.div>
-              </div>
-            </motion.div>
-          ))}
+                                {/* Lightweight chips */}
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    {mode && (
+                                        <span className="rounded bg-[#149F65]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#149F65]">
+                                            {mode}
+                                        </span>
+                                    )}
+                                    {job.time_type && (
+                                        <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            {job.time_type}
+                                        </span>
+                                    )}
+                                    {visibleTags.map((tag) => (
+                                        <span
+                                            key={tag}
+                                            className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                            {tag.replace("_", " ")}
+                                        </span>
+                                    ))}
+                                    {job.external_req_id && (
+                                        <span className="rounded bg-secondary/60 px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground/80">
+                                            {job.external_req_id}
+                                        </span>
+                                    )}
+                                    {job.also_listed_count > 0 && (
+                                        <span className="rounded bg-secondary/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            +{job.also_listed_count} board{job.also_listed_count > 1 ? "s" : ""}
+                                        </span>
+                                    )}
+                                    <span className="ml-auto rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground/80">
+                                        {job.ats_type || "workday"}
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+                    );
+                })}
+            </div>
         </div>
-      </div>
-    </>
-  );
+    );
 }

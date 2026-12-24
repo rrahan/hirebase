@@ -3,7 +3,7 @@ import Header from "@/components/Header";
 
 export const metadata = {
     title: "Page Not Found",
-    description: "The page you're looking for doesn't exist. Browse tech jobs in Kerala instead.",
+    description: "The page you're looking for doesn't exist. Browse global jobs directly from employer career portals instead.",
     robots: {
         index: false,
         follow: true,

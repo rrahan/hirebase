@@ -1,36 +1,25 @@
-// https://magicui.design/docs/components/grid-pattern
 import { GridPattern } from "@/components/ui/grid-pattern";
 import { cn } from "@/lib/utils";
-import {
-	Cpu,
-	Fingerprint,
-	Pencil,
-	Settings2,
-	Sparkles,
-	Zap,
-} from "lucide-react";
 import { ZapIcon } from "./ui/zap";
 import { ShieldCheckIcon } from "./ui/shield-check";
 import { LockIcon } from "./ui/lock";
 import { SlidersHorizontalIcon } from "./ui/sliders-horizontal";
-import { BotIcon } from "./ui/bot";
 import { BanIcon } from "./ui/ban";
 import { CheckIcon } from "./ui/check";
 
 export function FeatureSection() {
 	return (
-		<div className="mx-auto w-full max-w-5xl space-y-8">
+		<div className="mx-auto w-full max-w-5xl space-y-8 px-4">
 			<div className="mx-auto max-w-3xl text-center">
 				<h2 className="text-balance font-medium text-2xl md:text-4xl lg:text-5xl">
-					Precision. Clarity. Trust.
+					Direct. Lightweight. Verified.
 				</h2>
 				<p className="mt-4 text-balance text-muted-foreground text-sm md:text-base">
-					The toolkit for the modern job search.
+					A metadata-first index built to get you straight to the real posting.
 				</p>
 			</div>
 			<div className="overflow-hidden rounded-sm border">
-				<div
-					className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 md:grid-cols-3">
+				<div className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 md:grid-cols-3">
 					{features.map((feature) => (
 						<FeatureCard feature={feature} key={feature.title} />
 					))}
@@ -40,22 +29,16 @@ export function FeatureSection() {
 	);
 }
 
-export function FeatureCard({
-	feature,
-	className,
-	...props
-}) {
+export function FeatureCard({ feature, className, ...props }) {
 	return (
-		<div
-			className={cn("relative overflow-hidden bg-background p-6", className)}
-			{...props}>
-			<div
-				className="-mt-2 -ml-20 mask-[radial-gradient(farthest-side_at_top,white,transparent)] pointer-events-none absolute top-0 left-1/2 size-full">
+		<div className={cn("relative overflow-hidden bg-background p-6", className)} {...props}>
+			<div className="-mt-2 -ml-20 mask-[radial-gradient(farthest-side_at_top,white,transparent)] pointer-events-none absolute top-0 left-1/2 size-full">
 				<GridPattern
 					className="absolute inset-0 size-full stroke-foreground/20"
 					height={40}
 					width={40}
-					x={5} />
+					x={5}
+				/>
 			</div>
 			<feature.icon aria-hidden className="size-6 text-foreground/75" strokeWidth={1} />
 			<h3 className="mt-10 text-sm md:text-base">{feature.title}</h3>
@@ -68,33 +51,33 @@ export function FeatureCard({
 
 const features = [
 	{
-		title: "Zero Noise",
+		title: "Zero Middlemen",
 		icon: BanIcon,
-		description: "No spam, no irrelevant listings cluttering your search.",
+		description: "Every card redirects straight to the official employer career portal. No staffing spam.",
 	},
 	{
-		title: "Verified",
+		title: "Two-Strike Closure Checks",
 		icon: ShieldCheckIcon,
-		description: "Every job is manually audited. No agencies. No scams",
+		description: "Background sweeps prune closed roles after two consecutive misses so dead links disappear fast.",
 	},
 	{
-		title: "Privacy First",
+		title: "Metadata Only",
 		icon: LockIcon,
-		description: "Your profile is hidden from your current employer.",
+		description: "No bloated scraped descriptions and no account required to search or apply.",
 	},
 	{
-		title: "Real-Time Updates",
+		title: "Velocity-Aware Polling",
 		icon: ZapIcon,
-		description: "Listings are continuously refreshed to ensure accuracy and relevance.",
+		description: "Active boards are polled more frequently based on observed posting rates, respecting cluster limits.",
 	},
 	{
-		title: "Technical Filters",
+		title: "Fast Edge Filters",
 		icon: SlidersHorizontalIcon,
-		description: "Filter by tech stack, burn rate, engineering culture, and equity.",
+		description: "Filter globally by country, remote mode, role tag, job type, company, and posting window.",
 	},
 	{
-		title: "Completely Free",
+		title: "Multi-ATS Ready",
 		icon: CheckIcon,
-		description: "No subscriptions, no premium tiers. Quality job search for everyone.",
+		description: "Workday boards are live first, with a connector architecture ready for additional public ATS APIs.",
 	},
 ];

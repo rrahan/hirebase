@@ -1,26 +1,25 @@
-import UnderlineToBackground from "@/components/fancy/text/underline-to-background"
+import UnderlineToBackground from "@/components/fancy/text/underline-to-background";
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://hirebase.xyz").replace(/\/+$/, "");
 
 export const metadata = {
     title: "Browse Jobs",
-    description: "Find developer, designer, and startup jobs in Kerala. Real-time listings from Technopark, Infopark, and Kerala startups. No middlemen or expired posts. Direct feed from company career portals.",
+    description:
+        "Search fresh openings directly from thousands of official employer career portals worldwide. Filter by country, remote mode, role tag, job type, and recency.",
     keywords: [
-        "Technopark jobs",
-        "Infopark Kochi vacancies",
-        "Tech jobs in Kochi",
-        "Software engineer jobs Kerala",
-        "Frontend developer Kochi",
-        "Python developer Kerala",
-        "UI/UX designer Kerala",
-        "Startup jobs Kerala",
-        "Remote jobs for Keralites",
-        "Fresher tech jobs Kerala",
+        "global jobs",
+        "workday jobs",
+        "direct career portal jobs",
+        "remote jobs",
+        "software engineer jobs",
+        "fresh job listings",
     ],
     alternates: {
-        canonical: 'https://hirebase.xyz/jobs',
+        canonical: `${SITE_URL}/jobs`,
     },
     openGraph: {
         title: "Browse Jobs | hirebase",
-        description: "Developer and design roles from Kerala startups. Direct openings from official company portals.",
+        description: "Live openings from official employer career portals. Click any role to apply directly.",
         images: [
             {
                 url: "/og-image.png",
@@ -33,7 +32,7 @@ export const metadata = {
     twitter: {
         card: "summary_large_image",
         title: "Browse Jobs | hirebase",
-        description: "Real-time tech job listings from Technopark, Infopark, and Kerala startups.",
+        description: "Live job index across thousands of official employer career portals.",
         images: ["/og-image.png"],
     },
 };
@@ -45,10 +44,7 @@ const SimpleFooter = () => (
                 <span className="text-foreground">
                     Built with ❤️ by{" "}
                     <a href="https://rahan.eu?utm_source=hirebase.xyz" target="_blank" rel="noopener">
-                        <UnderlineToBackground
-                            underlineHeightRatio={0}
-                            className="cursor-pointer"
-                        >
+                        <UnderlineToBackground underlineHeightRatio={0} className="cursor-pointer">
                             rahan
                         </UnderlineToBackground>
                     </a>
@@ -60,13 +56,11 @@ const SimpleFooter = () => (
     </footer>
 );
 
-export default function JobsLayout({ children, modal }) {
+export default function JobsLayout({ children }) {
     return (
         <>
             {children}
-            {modal}
             <SimpleFooter />
         </>
     );
 }
-

@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "motion/react"
 import PixelBackground from "@/components/ui/pixel-background";
-import UnderlineToBackground from "@/components/fancy/text/underline-to-background"
+import UnderlineToBackground from "@/components/fancy/text/underline-to-background";
+import { getRssFeedUrl } from "@/lib/api";
 
 export default function Footer() {
+    const rssUrl = getRssFeedUrl();
+
     return (
         <footer className="bg-background">
-            {/* Single PixelBackground for entire footer */}
             <PixelBackground className="relative w-full">
                 {/* Links Section - 4 Columns */}
                 <div className="selection:bg-[#149F65] selection:text-white mx-auto max-w-6xl px-8 md:px-12 pt-12 pb-6 md:pt-16 md:pb-8">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-12">
-                        {/* Column 1 - Contact/Social */}
+                        {/* Column 1 - Connect */}
                         <div className="space-y-1.5 md:space-y-2">
                             <h4 className="font-outfit text-base text-foreground/50 uppercase tracking-wider mb-3">Connect</h4>
                             <Link href="mailto:hello@hirebase.xyz" className="font-outfit block text-lg md:text-xl text-foreground hover:text-foreground/80 transition-colors">
@@ -22,9 +23,9 @@ export default function Footer() {
                             <Link href="https://x.com/hirebaseApp" target="_blank" rel="noopener" className="font-outfit block text-lg md:text-xl text-foreground hover:text-foreground/80 transition-colors">
                                 X (Twitter)
                             </Link>
-                            <Link href="#" className="font-outfit block text-base md:text-lg text-foreground hover:text-foreground/80 transition-colors">
-                                LinkedIn
-                            </Link>
+                            <a href={rssUrl} target="_blank" rel="noopener noreferrer" className="font-outfit block text-base md:text-lg text-foreground hover:text-foreground/80 transition-colors">
+                                RSS Feed
+                            </a>
                         </div>
 
                         {/* Column 2 - Browse */}
@@ -33,11 +34,8 @@ export default function Footer() {
                             <Link href="/jobs" className="font-outfit block text-lg md:text-xl text-foreground hover:text-foreground/80 transition-colors">
                                 Jobs
                             </Link>
-                            <Link href="#" className="font-outfit block text-base md:text-lg text-foreground hover:text-foreground/80 transition-colors">
+                            <Link href="/companies" className="font-outfit block text-base md:text-lg text-foreground hover:text-foreground/80 transition-colors">
                                 Companies
-                            </Link>
-                            <Link href="#" className="font-outfit block text-base md:text-lg text-foreground hover:text-foreground/80 transition-colors">
-                                Resources
                             </Link>
                         </div>
 
@@ -56,7 +54,7 @@ export default function Footer() {
                         <div className="space-y-1.5 md:space-y-2">
                             <h4 className="font-outfit text-base text-foreground/50 uppercase tracking-wider mb-3">Support</h4>
                             <Link href="/contact" className="font-outfit block text-lg md:text-xl text-foreground hover:text-foreground/80 transition-colors">
-                                Contact Us
+                                Contact & Opt-Out
                             </Link>
                             <Link href="/faqs" className="font-outfit block text-lg md:text-xl text-foreground hover:text-foreground/80 transition-colors">
                                 FAQs
@@ -71,7 +69,7 @@ export default function Footer() {
                 {/* Divider */}
                 <div className="border-t border-foreground/20" />
 
-                {/* Large Brand Name Section - Now at bottom */}
+                {/* Large Brand Name Section */}
                 <div className="h-[150px] sm:h-[200px] md:h-[280px] lg:h-[350px] flex items-center justify-center select-none pointer-events-none overflow-hidden">
                     <h2 className="opacity-90 text-center text-foreground text-[113px] sm:text-12xl md:text-[240px] lg:text-[290px] xl:text-[400px] font-outfit font-bold tracking-tight">
                         hirebase
@@ -81,7 +79,7 @@ export default function Footer() {
                 {/* Bottom Bar */}
                 <div className="border-t border-foreground/20" />
                 <div className="mx-auto max-w-6xl px-6">
-                    <div className=" font-outfit selection:bg-[#149F65] selection:text-white flex items-center justify-center gap-2 py-4 text-xs md:text-sm text-foreground/70">
+                    <div className="font-outfit selection:bg-[#149F65] selection:text-white flex items-center justify-center gap-2 py-4 text-xs md:text-sm text-foreground/70">
                         <span className="text-foreground">
                             Built with ❤️ by{" "}
                             <a href="https://rahan.eu?utm_source=hirebase.xyz" target="_blank" rel="noopener">

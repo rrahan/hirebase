@@ -9,7 +9,6 @@ import Link from "next/link";
 import { FAQPageSchema } from "@/components/structured-data";
 
 export function FaqsSection() {
-	// Transform faqs array for the schema format
 	const schemaFaqs = faqs.map((faq) => ({
 		question: faq.title,
 		answer: faq.content,
@@ -17,10 +16,8 @@ export function FaqsSection() {
 
 	return (
 		<>
-			{/* FAQPage Schema for rich results */}
 			<FAQPageSchema faqs={schemaFaqs} />
 
-			{/* Hidden crawlable content for search engines - rendered in HTML without JS */}
 			<div className="sr-only" aria-hidden="true">
 				<h1>Frequently Asked Questions - hirebase</h1>
 				{faqs.map((faq) => (
@@ -31,15 +28,14 @@ export function FaqsSection() {
 				))}
 			</div>
 
-			<section
-				className="mx-auto grid min-h-screen w-full max-w-5xl grid-cols-1 md:grid-cols-2 lg:border-x">
+			<section className="mx-auto grid min-h-screen w-full max-w-5xl grid-cols-1 md:grid-cols-2 lg:border-x">
 				<div className="px-4 pt-12 pb-6">
 					<div className="space-y-5">
 						<h2 className="text-balance font-bold text-4xl md:text-6xl lg:font-black">
 							Frequently Asked Questions
 						</h2>
 						<p className="text-muted-foreground">
-							Sourced at the source. A deep dive into our data integrity, privacy standards, and builder-first ethos.
+							How hirebase indexes public employer career boards, handles closures, and redirects candidates to the source.
 						</p>
 						<p className="text-muted-foreground">
 							{"Can't find what you're looking for? "}
@@ -50,21 +46,22 @@ export function FaqsSection() {
 					</div>
 				</div>
 				<div className="relative place-content-center">
-					{/* vertical guide line */}
 					<div
 						aria-hidden="true"
-						className="pointer-events-none absolute inset-y-0 left-3 h-full w-px bg-border" />
+						className="pointer-events-none absolute inset-y-0 left-3 h-full w-px bg-border"
+					/>
 
 					<Accordion collapsible type="single">
 						{faqs.map((item) => (
 							<AccordionItem
 								className="group relative border-b pl-5 first:border-t last:border-b"
 								key={item.id}
-								value={item.id}>
-								{/*  plus */}
+								value={item.id}
+							>
 								<PlusIcon
 									aria-hidden="true"
-									className="-bottom-[5.5px] -translate-x-1/2 pointer-events-none absolute left-[12.5px] size-2.5 text-muted-foreground group-last:hidden" />
+									className="-bottom-[5.5px] -translate-x-1/2 pointer-events-none absolute left-[12.5px] size-2.5 text-muted-foreground group-last:hidden"
+								/>
 
 								<AccordionTrigger className="px-4 py-4 text-[15px] leading-6 hover:no-underline">
 									{item.title}
@@ -87,42 +84,42 @@ const faqs = [
 		id: "item-1",
 		title: "Where do these job listings come from?",
 		content:
-			"Every listing on hirebase is sourced directly from verified companies. No third-party aggregators or middlemen, just legitimate opportunities.",
+			"Listings are indexed directly from public employer career portals (starting with Workday boards). Every card links straight to the employer's original application URL.",
 	},
 	{
 		id: "item-2",
-		title: "How do you prevent \"ghost jobs\"?",
+		title: "Why don't you show full job descriptions?",
 		content:
-			"Our engine regularly re-verifies every listing. If a company removes a job post, we purge it from our index immediately.",
+			"hirebase is intentionally metadata-only. We store title, company, location, country, work mode, employment type, requisition ID, and tags, then redirect you to the official posting for the authoritative description and application form.",
 	},
 	{
 		id: "item-3",
-		title: "What does \"builder-first\" actually mean?",
+		title: "How do you handle closed or removed jobs?",
 		content:
-			"It means zero ads, zero tracking, and zero corporate fluff. We design for focus and technical clarity, not engagement metrics.",
+			"Background verification sweeps re-scan each board and require two consecutive misses before marking a role closed so transient pagination shifts never hide active postings.",
 	},
 	{
 		id: "item-4",
-		title: "How does the AI distillation work?",
+		title: "How fast do newly posted jobs appear?",
 		content:
-			"Our LLM layer strips away jargon to highlight the only three things that matter: The Mission, The Stack, and The Requirements.",
+			"Each board is scheduled by its observed posting rate using adaptive polling within respectful per-cluster rate limits. High-velocity boards refresh much more often than quiet boards.",
 	},
 	{
 		id: "item-5",
-		title: "Is my data sold to recruiters?",
+		title: "How are duplicate requisitions handled?",
 		content:
-			"Never. We don't sell leads or track your browsing history. Your search is private and remains your own.",
+			"When an employer lists the same requisition ID across multiple regional or brand boards under one tenant, search results collapse duplicates into a single row with a count badge.",
 	},
 	{
 		id: "item-6",
-		title: "Is hirebase free to use?",
+		title: "Can an employer request removal of their career board?",
 		content:
-			"Yes, completely free for job seekers. We believe access to quality job listings shouldn't come with a price tag.",
+			"Yes. Email hello@hirebase.xyz with your company domain or career board URL and we will delist your board and stop polling it promptly.",
 	},
 	{
 		id: "item-7",
-		title: "What does the \"New Jobs\" count represent?",
+		title: "Is hirebase free to use?",
 		content:
-			"It's a transparency metric. It shows the real-time movement of the market and confirms our engine is successfully pulling fresh data.",
+			"Yes, completely free for job seekers with no account required, no resume harvesting, and an RSS feed for monitoring new roles.",
 	},
 ];

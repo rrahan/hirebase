@@ -1,33 +1,31 @@
-// Organization and WebSite structured data for SEO
-// These schemas help search engines understand the site's identity and structure
+// Organization, WebSite, Breadcrumb, and FAQPage structured data for SEO.
+// Note: JobPosting schema is intentionally omitted because hirebase indexes
+// lightweight job metadata and redirects directly to official employer portals
+// without storing or rendering full job descriptions.
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://hirebase.xyz").replace(/\/+$/, "");
 
 export function OrganizationSchema() {
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "Organization",
-        "@id": "https://hirebase.xyz/#organization",
+        "@id": `${SITE_URL}/#organization`,
         name: "hirebase",
-        url: "https://hirebase.xyz",
+        url: SITE_URL,
         logo: {
             "@type": "ImageObject",
-            url: "https://hirebase.xyz/logo.svg",
+            url: `${SITE_URL}/logo.svg`,
             width: 512,
             height: 512,
         },
-        description: "Tech job board connecting talented professionals with opportunities in Kerala's tech ecosystem including Technopark, Infopark, and startups.",
+        description:
+            "Global job aggregator indexing live roles directly from public employer career portals and redirecting candidates straight to the source.",
         foundingDate: "2025",
-        sameAs: [
-            // Add social media profiles here when available
-        ],
-        areaServed: {
-            "@type": "Place",
-            name: "Kerala, India",
-        },
         knowsAbout: [
-            "Tech Jobs",
-            "Software Development",
-            "Startup Hiring",
-            "IT Recruitment",
+            "Job Aggregation",
+            "Global Tech Jobs",
+            "Enterprise Career Portals",
+            "Direct Employer Applications",
         ],
     };
 
@@ -43,22 +41,23 @@ export function WebSiteSchema() {
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "WebSite",
-        "@id": "https://hirebase.xyz/#website",
+        "@id": `${SITE_URL}/#website`,
         name: "hirebase",
-        url: "https://hirebase.xyz",
-        description: "Tech opportunities across Kerala. Updated in real-time directly from company career portals.",
+        url: SITE_URL,
+        description:
+            "Fast, metadata-first job search across thousands of official employer career portals worldwide.",
         publisher: {
-            "@id": "https://hirebase.xyz/#organization",
+            "@id": `${SITE_URL}/#organization`,
         },
         potentialAction: {
             "@type": "SearchAction",
             target: {
                 "@type": "EntryPoint",
-                urlTemplate: "https://hirebase.xyz/jobs?q={search_term_string}",
+                urlTemplate: `${SITE_URL}/jobs?q={search_term_string}`,
             },
             "query-input": "required name=search_term_string",
         },
-        inLanguage: "en-IN",
+        inLanguage: "en",
     };
 
     return (
@@ -70,7 +69,6 @@ export function WebSiteSchema() {
 }
 
 export function BreadcrumbSchema({ items }) {
-    // items: array of { name, url } objects
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
@@ -90,10 +88,7 @@ export function BreadcrumbSchema({ items }) {
     );
 }
 
-// FAQPage structured data for rich results
-// Reference: https://developers.google.com/search/docs/appearance/structured-data/faqpage
 export function FAQPageSchema({ faqs }) {
-    // faqs: array of { question, answer } objects
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "FAQPage",

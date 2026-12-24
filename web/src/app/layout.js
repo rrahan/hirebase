@@ -1,35 +1,30 @@
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { Databuddy } from "@databuddy/sdk/react";
 import MaintenancePage from "@/components/maintenance";
 import { ToastProvider } from "@/components/ui/toast";
 import { OrganizationSchema, WebSiteSchema } from "@/components/structured-data";
 
-// Maintenance mode toggle - set to true to enable maintenance mode
-// Can also be controlled via NEXT_PUBLIC_MAINTENANCE_MODE env variable
 const MAINTENANCE_MODE = process.env.NEXT_PUBLIC_MAINTENANCE_MODE === "true";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hirebase.xyz";
 
 export const metadata = {
-  metadataBase: new URL('https://hirebase.xyz'),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "hirebase - jobs worth applying to",
+    default: "hirebase - direct jobs from official career portals",
     template: "%s | hirebase",
   },
-  description: "Tech opportunities across Kerala. Updated in real-time directly from company career portals. Find jobs in Technopark, Infopark, Cyberpark and Kerala startups.",
+  description:
+    "Global job aggregator indexing live roles directly from public employer career portals. Fast metadata search, zero middlemen, direct apply redirects.",
   keywords: [
-    "Jobs in Kerala",
-    "Tech jobs in Kochi",
-    "Technopark jobs",
-    "Infopark Kochi vacancies",
-    "Startup jobs Kerala",
-    "Software engineer jobs Kerala",
-    "Frontend developer Kochi",
-    "Python developer Kerala",
-    "UI/UX designer Kerala",
-    "Remote jobs for Keralites",
-    "Fresher tech jobs Kerala",
-    "Immediate joiners Kerala",
-    "Direct company jobs Kerala",
+    "global job aggregator",
+    "direct company jobs",
+    "workday jobs",
+    "official career portals",
+    "remote jobs",
+    "software engineer jobs",
+    "enterprise jobs",
+    "ATS job search",
+    "fresh job postings",
   ],
   authors: [{ name: "hirebase" }],
   creator: "hirebase",
@@ -47,28 +42,30 @@ export const metadata = {
   },
   openGraph: {
     type: "website",
-    locale: "en_IN",
-    url: "https://hirebase.xyz",
+    locale: "en_US",
+    url: SITE_URL,
     siteName: "hirebase",
-    title: "hirebase - jobs worth applying to",
-    description: "No middlemen or expired posts. A direct feed of jobs from Kerala's most ambitious teams.",
+    title: "hirebase - direct jobs from official career portals",
+    description:
+      "Search fresh roles from thousands of official employer career portals worldwide and apply straight at the source.",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "hirebase - jobs worth applying to",
+        alt: "hirebase - direct jobs from official career portals",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "hirebase - jobs worth applying to",
-    description: "Tech opportunities across Kerala. Updated in real-time.",
+    title: "hirebase - direct jobs from official career portals",
+    description:
+      "Fresh job listings sourced directly from employer career portals. Zero middlemen, direct apply links.",
     images: ["/og-image.png"],
   },
   alternates: {
-    canonical: 'https://hirebase.xyz',
+    canonical: SITE_URL,
   },
 };
 
@@ -82,7 +79,6 @@ export default function RootLayout({ children }) {
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
       <body className="antialiased">
-        {/* Structured Data for SEO */}
         <OrganizationSchema />
         <WebSiteSchema />
 
@@ -96,12 +92,6 @@ export default function RootLayout({ children }) {
             {MAINTENANCE_MODE ? <MaintenancePage /> : children}
           </ToastProvider>
         </ThemeProvider>
-        <Databuddy
-          clientId="3782299e-9575-410f-847b-3a5ebf62ccb7"
-          trackHashChanges={true}
-          trackOutgoingLinks={true}
-          trackInteractions={true}
-        />
       </body>
     </html>
   );
