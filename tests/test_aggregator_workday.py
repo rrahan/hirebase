@@ -99,6 +99,31 @@ def test_fetch_page_bootstrap_sort_and_maintenance_classification() -> None:
     tr_maint = _FakeTransport({0: (303, {"Location": "https://community.workday.com/maintenance-page"}, "")})
     assert asyncio.run(conn.fetch_page(board, tr_maint)).status == PollStatus.MAINTENANCE
 
+    # Missing postedOn during bootstrap must fall back to ~30d ago (not now_iso)
+    tr_no_date = _FakeTransport(
+        {
+            0: (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "total": 1,
+                        "jobPostings": [
+                            {
+                                "title": "Staff Engineer",
+                                "externalPath": "/job/SF/Staff_R2",
+                                "locationsText": "San Francisco, CA",
+                                "bulletFields": ["R2"],
+                            }
+                        ],
+                    }
+                ),
+            )
+        }
+    )
+    undated = asyncio.run(conn.fetch_page(board, tr_no_date, offset=0, is_bootstrap=True)).jobs[0]
+    assert undated.sort_at < undated.first_seen_at
+
 
 def test_metadata_detail_extracts_country_and_discards_jd() -> None:
     conn = WorkdayConnector()

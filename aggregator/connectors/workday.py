@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aggregator.connectors.base import HttpTransport
@@ -196,8 +196,21 @@ class WorkdayConnector:
         req_id = extract_req_id(raw.get("bulletFields"), ext_path)
         time_type = (raw.get("timeType") or "").strip() or None
 
-        # On bootstrap, order by approximate posting date so stale jobs don't bury new ones.
-        sort_at = (posted_approx or now_iso) if is_bootstrap else now_iso
+        # On bootstrap, order by approximate posting date; default missing postedOn to 30d ago
+        # so undated bootstrap rows never bury boards that genuinely posted today.
+        if is_bootstrap:
+            if posted_approx:
+                sort_at = posted_approx
+            else:
+                ref = (now or datetime.now(UTC)).astimezone(UTC)
+                sort_at = (
+                    (ref - timedelta(days=30))
+                    .replace(hour=0, minute=0, second=0, microsecond=0)
+                    .isoformat()
+                    .replace("+00:00", "Z")
+                )
+        else:
+            sort_at = now_iso
 
         return JobSummary(
             id=make_job_id(board.id, ext_path),
