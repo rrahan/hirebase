@@ -6,7 +6,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import CompanyLogo from "@/components/company-logo";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchCompanies } from "@/lib/api";
+import { fetchCompanies, getCompanyLogoUrl } from "@/lib/api";
 
 export default function CompaniesClient({ initialCompanies, initialConfigured, initialError }) {
     const [query, setQuery] = useState("");
@@ -89,7 +89,11 @@ export default function CompaniesClient({ initialCompanies, initialConfigured, i
                                 href={`/companies/${encodeURIComponent(company.slug)}`}
                                 className="group flex items-center gap-3.5 rounded-xl border border-border bg-card p-4 hover:bg-secondary/50 transition-colors"
                             >
-                                <CompanyLogo name={company.name} logoUrl={company.logo_url} size="small" />
+                                <CompanyLogo
+                                    name={company.name}
+                                    logoUrl={company.logo_url || getCompanyLogoUrl(company.slug)}
+                                    size="small"
+                                />
                                 <div className="min-w-0 flex-1">
                                     <div className="font-medium font-outfit text-foreground group-hover:text-[#149F65] transition-colors truncate">
                                         {company.name}

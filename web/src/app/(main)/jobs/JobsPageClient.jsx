@@ -16,12 +16,18 @@ import {
     useJobsFilter,
     scrollbarHideStyles,
 } from "@/components/ui/jobs-filter";
-import { fetchJobs, getRssFeedUrl } from "@/lib/api";
+import { fetchJobs, getCompanyLogoUrl, getRssFeedUrl } from "@/lib/api";
 
 function hydrateJob(job) {
     return {
         ...job,
-        logo: <CompanyLogo name={job.company_name || job.company_slug} size="small" />,
+        logo: (
+            <CompanyLogo
+                name={job.company_name || job.company_slug}
+                logoUrl={job.logo_url || getCompanyLogoUrl(job.company_slug)}
+                size="small"
+            />
+        ),
     };
 }
 

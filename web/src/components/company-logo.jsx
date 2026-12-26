@@ -20,14 +20,17 @@ export default function CompanyLogo({ name, logoUrl, size = "medium" }) {
 
     const initial = name?.trim()?.charAt(0)?.toUpperCase() || "?";
 
+    const showImage = !hasError && Boolean(logoUrl);
+
     return (
         <div
-            className={`flex ${sizeClasses[size] || sizeClasses.medium} shrink-0 items-center justify-center rounded-xl bg-secondary border border-border overflow-hidden`}
+            className={`flex ${sizeClasses[size] || sizeClasses.medium} shrink-0 items-center justify-center rounded-xl ${showImage ? "bg-white" : "bg-secondary"} border border-border overflow-hidden`}
         >
-            {!hasError && logoUrl ? (
+            {showImage ? (
                 <img
                     src={logoUrl}
                     alt={`${name} logo`}
+                    loading="lazy"
                     className="h-full w-full object-contain pointer-events-none select-none"
                     draggable="false"
                     onContextMenu={(e) => e.preventDefault()}

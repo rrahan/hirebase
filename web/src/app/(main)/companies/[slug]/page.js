@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink, Globe } from "lucide-react";
 import CompanyLogo from "@/components/company-logo";
 import JobListingComponent from "@/components/smoothui/job-listing-component";
 import { BreadcrumbSchema } from "@/components/structured-data";
-import { fetchCompanyDetail, fetchJobs, safeExternalUrl } from "@/lib/api";
+import { fetchCompanyDetail, fetchJobs, getCompanyLogoUrl, safeExternalUrl } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -33,12 +33,13 @@ export default async function CompanyDetailPage({ params }) {
     }
 
     const { company, boards = [] } = detail;
+    const resolvedLogoUrl = company.logo_url || getCompanyLogoUrl(company.slug);
     const jobsRes = await fetchJobs({ company: slug, limit: 30 }, { cache: "no-store" }).catch(() => ({
         jobs: [],
     }));
     const jobs = (jobsRes.jobs || []).map((job) => ({
         ...job,
-        logo: <CompanyLogo name={company.name} logoUrl={company.logo_url} size="small" />,
+        logo: <CompanyLogo name={company.name} logoUrl={resolvedLogoUrl} size="small" />,
     }));
 
     return (
@@ -62,7 +63,7 @@ export default async function CompanyDetailPage({ params }) {
 
                 {/* Header */}
                 <div className="flex items-start gap-4 pb-6 border-b border-border">
-                    <CompanyLogo name={company.name} logoUrl={company.logo_url} size="large" />
+                    <CompanyLogo name={company.name} logoUrl={resolvedLogoUrl} size="large" />
                     <div className="min-w-0 flex-1">
                         <h1 className="text-2xl sm:text-3xl font-semibold font-outfit text-foreground">
                             {company.name}
