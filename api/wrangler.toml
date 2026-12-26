@@ -4,7 +4,7 @@ compatibility_date = "2026-06-01"
 
 [vars]
 ALLOWED_ORIGIN = "*"
-SITE_URL = "https://hirebase.example.com"
+SITE_URL = "https://hirebase.xyz"
 
 # Set secrets via:
 #   npx wrangler secret put TURSO_DATABASE_URL
