@@ -4,8 +4,10 @@ import {
   deriveRedirectUrl,
   encodeCursor,
   escapeXml,
+  isAllowedWorkdayLogoBaseUrl,
   isBroadSingleTokenQuery,
   sanitizeFtsQuery,
+  sniffImageContentType,
 } from "./query.ts";
 import { tursoQuery, type SqlArg, type SqlRow } from "./turso.ts";
 import type { CompanyDto, Env, JobCardDto } from "./types.ts";
@@ -262,6 +264,72 @@ async function handleStats(env: Env): Promise<Response> {
   return jsonResponse({ stats, updatedAt }, env, 200, 180);
 }
 
+async function handleCompanyLogo(slug: string, env: Env): Promise<Response> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug || cleanSlug.length > 120) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "public, max-age=86400", ...corsHeaders(env) } });
+  }
+  const { rows } = await tursoQuery(
+    env.TURSO_DATABASE_URL,
+    env.TURSO_AUTH_TOKEN,
+    "SELECT b.base_url FROM companies c JOIN boards b ON b.company_id = c.id " +
+      "WHERE c.slug = ? AND b.ats_type = 'workday' AND b.status = 'active' " +
+      "ORDER BY b.last_job_count DESC LIMIT 1",
+    [cleanSlug]
+  );
+  const baseUrl = rows.length ? String(rows[0].base_url || "") : "";
+  if (!baseUrl || !isAllowedWorkdayLogoBaseUrl(baseUrl)) {
+    return new Response("Not found", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+    });
+  }
+
+  const logoUrl = `${baseUrl.replace(/\/+$/, "")}/assets/logo`;
+  const upstream = await fetch(logoUrl, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(5000),
+    headers: { Accept: "image/*,*/*;q=0.8" },
+  });
+  if (!upstream.ok) {
+    return new Response("Logo unavailable", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+    });
+  }
+  const contentLength = Number(upstream.headers.get("content-length") || "0");
+  if (contentLength > 512_000) {
+    return new Response("Logo too large", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+    });
+  }
+  const buf = new Uint8Array(await upstream.arrayBuffer());
+  if (buf.byteLength === 0 || buf.byteLength > 512_000) {
+    return new Response("Logo invalid size", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+    });
+  }
+  const mime = sniffImageContentType(buf);
+  if (!mime) {
+    return new Response("Unsupported logo format", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+    });
+  }
+  return new Response(buf, {
+    status: 200,
+    headers: {
+      "Content-Type": mime,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+      "Cache-Control": "public, max-age=604800, s-maxage=604800",
+      ...corsHeaders(env),
+    },
+  });
+}
+
 async function handleRedirect(jobId: string, env: Env): Promise<Response> {
   const siteUrl = (env.SITE_URL || "https://hirebase.example.com").replace(/\/+$/, "");
   const { rows } = await tursoQuery(
@@ -351,6 +419,8 @@ export default {
         resp = await handleCompanyDetail(decodeURIComponent(path.slice("/api/companies/".length)), env);
       } else if (path === "/api/stats") {
         resp = await handleStats(env);
+      } else if (path.startsWith("/api/logo/")) {
+        resp = await handleCompanyLogo(decodeURIComponent(path.slice("/api/logo/".length)), env);
       } else if (path === "/api/feed.xml") {
         resp = await handleRss(env);
       } else if (path.startsWith("/go/")) {
@@ -359,7 +429,7 @@ export default {
         resp = jsonResponse({ error: "Not found" }, env, 404, 0);
       }
 
-      if (cacheable && cache && resp.status === 200) {
+      if (cacheable && cache && (resp.status === 200 || (path.startsWith("/api/logo/") && resp.status === 404))) {
         ctx.waitUntil(cache.put(request, resp.clone()));
       }
       return resp;
