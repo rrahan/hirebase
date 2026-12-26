@@ -18,7 +18,7 @@ export function getRssFeedUrl() {
 export function getCompanyLogoUrl(slug) {
     const base = getApiBaseUrl();
     if (!base || !slug) return null;
-    return `${base}/api/logo/${encodeURIComponent(String(slug).trim().toLowerCase())}?v=2`;
+    return `${base}/api/logo/${encodeURIComponent(String(slug).trim().toLowerCase())}?v=3`;
 }
 
 export function buildJobsQueryString(params = {}) {
