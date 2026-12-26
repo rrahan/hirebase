@@ -289,12 +289,22 @@ async function handleCompanyLogo(slug: string, env: Env): Promise<Response> {
   const upstream = await fetch(logoUrl, {
     redirect: "follow",
     signal: AbortSignal.timeout(5000),
-    headers: { Accept: "image/*,*/*;q=0.8" },
+    headers: {
+      Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      Referer: baseUrl,
+    },
   });
   if (!upstream.ok) {
+    const ttl = upstream.status === 404 ? 86400 : 300;
     return new Response("Logo unavailable", {
       status: 404,
-      headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
+      headers: {
+        "X-Upstream-Status": String(upstream.status),
+        "Cache-Control": `public, max-age=${ttl}, s-maxage=${ttl}`,
+        ...corsHeaders(env),
+      },
     });
   }
   const contentLength = Number(upstream.headers.get("content-length") || "0");
