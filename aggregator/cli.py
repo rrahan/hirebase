@@ -140,6 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     bs.add_argument("--limit", type=int, default=None, help="Cap number of boards to bootstrap")
     bs.add_argument("--concurrency", type=int, default=6)
     bs.add_argument("--wd1-rps", type=float, default=1.2)
+    bs.add_argument("--force", action="store_true", help="Re-bootstrap boards already marked polled")
 
     dm = sub.add_parser("run-daemon", help="Run continuous 3-loop polling, GC, and retention daemon")
     dm.add_argument("--poll-limit", type=int, default=40)
@@ -194,24 +195,39 @@ async def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         with LocalCacheStore(args.cache_db) as cache:
             async with CurlHttpTransport(timeout=15.0) as transport:
                 if cmd == "bootstrap":
-                    targets = cache.list_all_boards()
+                    all_targets = cache.list_all_boards()
+                    targets = all_targets if args.force else [st for st in all_targets if not st.last_polled_at]
+                    skipped = len(all_targets) - len(targets)
                     if args.limit is not None:
                         targets = targets[: args.limit]
                     sem = asyncio.Semaphore(args.concurrency)
-                    totals = {"boards": 0, "ok": 0, "jobs": 0, "errors": 0}
+                    totals = {"boards": 0, "ok": 0, "jobs": 0, "errors": 0, "skipped": skipped, "target_total": len(targets)}
+                    if skipped:
+                        print(f"Resuming bootstrap: skipping {skipped} already-polled boards, {len(targets)} remaining", flush=True)
 
                     async def _boot(st) -> None:
-                        async with sem:
-                            res = await bootstrap_board(st.board, registry, transport, cache, remote, limiter)
+                        try:
+                            async with sem:
+                                res = await bootstrap_board(st.board, registry, transport, cache, remote, limiter)
+                        except Exception as exc:
+                            logger.warning("bootstrap error for %s: %s", st.board.id, exc)
+                            res = {"status": "error", "jobs": 0}
                         totals["boards"] += 1
                         if res["status"] == "ok":
                             totals["ok"] += 1
                             totals["jobs"] += res["jobs"]
                         else:
                             totals["errors"] += 1
+                        if totals["boards"] % 50 == 0 or totals["boards"] == totals["target_total"]:
+                            print(
+                                f"bootstrap progress: {totals['boards']}/{totals['target_total']} "
+                                f"ok={totals['ok']} err={totals['errors']} jobs={totals['jobs']} "
+                                f"writes={remote.quota.rows_written}",
+                                flush=True,
+                            )
 
                     await asyncio.gather(*(_boot(st) for st in targets))
-                    if args.limit is None:
+                    if args.limit is None and totals["errors"] == 0:
                         cache.mark_bootstrap_complete()
                     return {**totals, "quota": remote.quota.as_dict()}
 

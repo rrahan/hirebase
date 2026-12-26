@@ -62,13 +62,16 @@ async def bootstrap_board(
 
     cache.clear_cluster_cooldown(bucket)
     if sweep.jobs:
+        existing = cache.get_known_hashes(board.id)
+        newly_added = sum(1 for j in sweep.jobs if j.path_hash not in existing)
         await remote.upsert_new_jobs(sweep.jobs)
         cache.add_known_jobs(board.id, [(j.path_hash, j.id) for j in sweep.jobs])
-        await remote.update_precomputed_counts(
-            {board.company_id: len(sweep.jobs)},
-            total_open_delta=len(sweep.jobs),
-            board_counts={board.id: len(sweep.jobs)},
-        )
+        if newly_added > 0:
+            await remote.update_precomputed_counts(
+                {board.company_id: newly_added},
+                total_open_delta=newly_added,
+                board_counts={board.id: len(sweep.jobs)},
+            )
     else:
         await remote.record_board_gc(board.id, last_job_count=0, gc_at=utc_now_iso())
 
