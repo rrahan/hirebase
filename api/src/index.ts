@@ -308,14 +308,14 @@ async function handleCompanyLogo(slug: string, env: Env): Promise<Response> {
     });
   }
   const contentLength = Number(upstream.headers.get("content-length") || "0");
-  if (contentLength > 512_000) {
+  if (contentLength > 2_000_000) {
     return new Response("Logo too large", {
       status: 404,
       headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
     });
   }
   const buf = new Uint8Array(await upstream.arrayBuffer());
-  if (buf.byteLength === 0 || buf.byteLength > 512_000) {
+  if (buf.byteLength === 0 || buf.byteLength > 2_000_000) {
     return new Response("Logo invalid size", {
       status: 404,
       headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...corsHeaders(env) },
