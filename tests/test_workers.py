@@ -171,3 +171,52 @@ def test_gc_two_strike_closure_and_unseen_insert(tmp_path: Path) -> None:
         await remote.close()
 
     asyncio.run(run())
+
+
+def test_post_cap_fast_forward_skips_backlog_without_polluting_gc(tmp_path: Path) -> None:
+    async def run() -> None:
+        cache, remote, reg, board = await _setup(tmp_path)
+        limiter = ClusterRateLimiter({"workday:wd1": 100.0})
+
+        # Bootstrap 20 jobs
+        boot_tr = _SeqTransport({0: (200, {}, json.dumps({"total": 20, "jobPostings": [_item(i) for i in range(20)]}))})
+        await bootstrap_board(board, reg, boot_tr, cache, remote, limiter)
+        assert remote.conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 20
+
+        # Simulate monthly cap pause + rollover to new month
+        cache.set_paused_month("2026-12")
+        assert cache.get_paused_month() == "2026-12"
+        assert cache.record_monthly_writes("2026-12", 9_200_000) == 9_200_000
+        cache.mark_all_boards_fast_forward()
+        cache.clear_paused_month()
+        assert cache.board_needs_fast_forward(board.id) is True
+
+        # Board posted Role_900 during pause; fast-forward absorbs it locally (0 remote writes, 0 detail GETs)
+        ff_page = [_item(900, posted="Posted 5 Days Ago")] + [_item(i) for i in range(1, 20)]
+        ff_tr = _SeqTransport({0: (200, {}, json.dumps({"total": 20, "jobPostings": ff_page}))})
+        st = cache.list_all_boards()[0]
+        res_ff = await poll_single_board(st, reg, ff_tr, cache, remote, limiter, enrich_metadata=True)
+        assert res_ff["status"] == "fast_forwarded"
+        assert res_ff["new_jobs"] == 0
+        assert res_ff["skipped_backlog"] == 1
+        assert ff_tr.detail_calls == []
+        assert cache.board_needs_fast_forward(board.id) is False
+        assert remote.conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 20
+
+        # Later Role_900 vanishes for 2 consecutive sweeps -> must NOT close/decrement remote count!
+        after_page = [_item(i) for i in range(1, 21)]
+        after_tr = _SeqTransport({0: (200, {}, json.dumps({"total": 20, "jobPostings": after_page}))})
+        # Role_20 is new now (normal post-reset live job) while Role_900 is gone
+        await poll_single_board(st, reg, after_tr, cache, remote, limiter, enrich_metadata=False)
+        res_after2 = await poll_single_board(st, reg, after_tr, cache, remote, limiter, enrich_metadata=False)
+        # Only bootstrapped Role_0 (genuinely in remote) should close — skipped Role_900 must NOT inflate closed_jobs!
+        assert res_after2["closed_jobs"] == 1
+        assert remote.conn.execute("SELECT is_active FROM jobs WHERE external_path='/job/HQ/Role_0'").fetchone()[0] == 0
+        # Remote has original 20 + genuinely new Role_20 (Role_900 was never written)
+        assert remote.conn.execute("SELECT COUNT(*) FROM jobs WHERE external_path='/job/HQ/Role_900'").fetchone()[0] == 0
+        assert remote.conn.execute("SELECT COUNT(*) FROM jobs WHERE external_path='/job/HQ/Role_20'").fetchone()[0] == 1
+
+        cache.close()
+        await remote.close()
+
+    asyncio.run(run())

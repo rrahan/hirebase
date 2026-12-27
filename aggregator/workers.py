@@ -145,6 +145,24 @@ async def poll_single_board(
             break
 
     new_jobs = list(new_jobs_by_path.values())
+    if cache.board_needs_fast_forward(board.id):
+        # Post-cap month rollover: absorb paused-window postings locally so we never backfill
+        # stale backlog into the new month's write quota.
+        if new_jobs:
+            cache.add_known_jobs(board.id, [(j.path_hash, j.id) for j in new_jobs], in_remote=False)
+        cache.clear_board_fast_forward(board.id)
+        total_now = reported_total if reported_total is not None else state.last_total
+        interval = compute_poll_interval_seconds(state.ewma_posts_per_day, total_now, saw_new_jobs=False)
+        cache.update_board_after_poll(board.id, new_jobs_count=0, reported_total=total_now, next_poll_at=ts + interval, now=ts)
+        return {
+            "board_id": board.id,
+            "status": "fast_forwarded",
+            "pages": pages_fetched,
+            "new_jobs": 0,
+            "closed_jobs": 0,
+            "skipped_backlog": len(new_jobs),
+        }
+
     if new_jobs and enrich_metadata and connector.supports_metadata_detail:
         for job in new_jobs:
             await limiter.wait(bucket, lane="bg")
@@ -228,13 +246,18 @@ async def run_gc_for_board(
     unseen = [j for j in sweep.jobs if j.path_hash not in known]
 
     if unseen:
-        if enrich_metadata and connector.supports_metadata_detail:
-            for job in unseen:
-                await limiter.wait(bucket, lane="bg")
-                meta = await connector.fetch_metadata_detail(board, job, transport)
-                _apply_metadata(job, meta)
-        await remote.upsert_new_jobs(unseen)
-        cache.add_known_jobs(board.id, [(j.path_hash, j.id) for j in unseen])
+        if cache.board_needs_fast_forward(board.id):
+            cache.add_known_jobs(board.id, [(j.path_hash, j.id) for j in unseen], in_remote=False)
+            cache.clear_board_fast_forward(board.id)
+            unseen = []
+        else:
+            if enrich_metadata and connector.supports_metadata_detail:
+                for job in unseen:
+                    await limiter.wait(bucket, lane="bg")
+                    meta = await connector.fetch_metadata_detail(board, job, transport)
+                    _apply_metadata(job, meta)
+            await remote.upsert_new_jobs(unseen)
+            cache.add_known_jobs(board.id, [(j.path_hash, j.id) for j in unseen])
 
     present_hashes = {j.path_hash for j in sweep.jobs}
     closed_ids = cache.apply_clean_gc_sweep(board.id, present_hashes, miss_threshold=2, now=ts)

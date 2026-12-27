@@ -100,6 +100,13 @@ class LocalCacheStore:
             );
             """
         )
+        # Non-destructive schema migrations for existing local_cache.db files
+        kj_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(known_jobs)").fetchall()}
+        if "in_remote" not in kj_cols:
+            self.conn.execute("ALTER TABLE known_jobs ADD COLUMN in_remote INTEGER NOT NULL DEFAULT 1")
+        bs_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(board_state)").fetchall()}
+        if "needs_fast_forward" not in bs_cols:
+            self.conn.execute("ALTER TABLE board_state ADD COLUMN needs_fast_forward INTEGER NOT NULL DEFAULT 0")
         self.conn.commit()
 
     def close(self) -> None:
@@ -213,16 +220,23 @@ class LocalCacheStore:
         rows = self.conn.execute("SELECT path_hash FROM known_jobs WHERE board_id = ?", (board_id,)).fetchall()
         return {bytes(r["path_hash"]) for r in rows}
 
-    def add_known_jobs(self, board_id: str, pairs: Iterable[tuple[bytes, str]]) -> None:
-        """Register newly seen active jobs locally with miss_count=0."""
+    def add_known_jobs(self, board_id: str, pairs: Iterable[tuple[bytes, str]], *, in_remote: bool = True) -> None:
+        """Register newly seen active jobs locally with miss_count=0.
+
+        Pass `in_remote=False` during post-cap month-rollover fast-forward so skipped
+        paused-window jobs suppress future backfill without polluting GC closure counts.
+        """
+        flag = 1 if in_remote else 0
         with self.conn:
             self.conn.executemany(
                 """
-                INSERT INTO known_jobs (board_id, path_hash, job_id, miss_count)
-                VALUES (?, ?, ?, 0)
-                ON CONFLICT(board_id, path_hash) DO UPDATE SET miss_count = 0
+                INSERT INTO known_jobs (board_id, path_hash, job_id, miss_count, in_remote)
+                VALUES (?, ?, ?, 0, ?)
+                ON CONFLICT(board_id, path_hash) DO UPDATE SET
+                    miss_count = 0,
+                    in_remote = CASE WHEN excluded.in_remote = 1 THEN 1 ELSE known_jobs.in_remote END
                 """,
-                ((board_id, h, jid) for h, jid in pairs),
+                ((board_id, h, jid, flag) for h, jid in pairs),
             )
 
     def apply_clean_gc_sweep(
@@ -240,7 +254,7 @@ class LocalCacheStore:
         """
         ts = _now_ts() if now is None else now
         rows = self.conn.execute(
-            "SELECT path_hash, job_id, miss_count FROM known_jobs WHERE board_id = ?",
+            "SELECT path_hash, job_id, miss_count, in_remote FROM known_jobs WHERE board_id = ?",
             (board_id,),
         ).fetchall()
 
@@ -259,7 +273,8 @@ class LocalCacheStore:
                 new_mc = mc + 1
                 if new_mc >= miss_threshold:
                     closed_deletes.append((board_id, ph))
-                    closed_job_ids.append(str(r["job_id"]))
+                    if int(r["in_remote"]) == 1:
+                        closed_job_ids.append(str(r["job_id"]))
                 else:
                     inc_updates.append((new_mc, board_id, ph))
 
@@ -378,6 +393,60 @@ class LocalCacheStore:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (_now_iso(now),),
             )
+
+    def get_monthly_writes(self, month_key: str) -> int:
+        row = self.conn.execute("SELECT value FROM local_meta WHERE key = ?", (f"monthly_writes:{month_key}",)).fetchone()
+        return int(row["value"]) if row else 0
+
+    def record_monthly_writes(self, month_key: str, delta: int) -> int:
+        if delta <= 0:
+            return self.get_monthly_writes(month_key)
+        current = self.get_monthly_writes(month_key)
+        updated = current + delta
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO local_meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (f"monthly_writes:{month_key}", str(updated)),
+            )
+        return updated
+
+    def set_monthly_writes(self, month_key: str, value: int) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO local_meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (f"monthly_writes:{month_key}", str(max(0, value))),
+            )
+
+    def get_paused_month(self) -> str | None:
+        row = self.conn.execute("SELECT value FROM local_meta WHERE key = 'writes_paused_month'").fetchone()
+        return str(row["value"]) if row and row["value"] else None
+
+    def set_paused_month(self, month_key: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO local_meta (key, value) VALUES ('writes_paused_month', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (month_key,),
+            )
+
+    def clear_paused_month(self) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM local_meta WHERE key = 'writes_paused_month'")
+
+    def mark_all_boards_fast_forward(self) -> None:
+        """Flag all boards to absorb paused-window postings locally without backfilling Turso."""
+        with self.conn:
+            self.conn.execute("UPDATE board_state SET needs_fast_forward = 1")
+
+    def clear_board_fast_forward(self, board_id: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE board_state SET needs_fast_forward = 0 WHERE board_id = ?", (board_id,))
+
+    def board_needs_fast_forward(self, board_id: str) -> bool:
+        row = self.conn.execute("SELECT needs_fast_forward FROM board_state WHERE board_id = ?", (board_id,)).fetchone()
+        return bool(row and int(row["needs_fast_forward"]) == 1)
 
     def get_stats(self) -> dict[str, int]:
         boards = self.conn.execute("SELECT COUNT(*) FROM board_state").fetchone()[0]

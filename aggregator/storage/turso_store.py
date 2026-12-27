@@ -14,6 +14,10 @@ from aggregator.parsers.normalize import utc_now_iso
 from aggregator.storage.base import QuotaTracker, load_schema_sql
 
 
+class TursoQuotaBlockedError(RuntimeError):
+    """Raised when Turso rejects a query with a BLOCKED quota error."""
+
+
 def _libsql_http_base(url: str) -> str:
     """Normalize libsql:// or https:// database URL into Turso HTTP pipeline base URL."""
     cleaned = url.strip().rstrip("/")
@@ -78,11 +82,17 @@ class TursoStore:
             requests_payload.append({"type": "close"})
 
             resp = await self.client.post(self.pipeline_url, headers=self.headers, json={"requests": requests_payload})
+            if resp.status_code == 403 and "blocked" in resp.text.lower():
+                raise TursoQuotaBlockedError(f"Turso quota blocked (HTTP 403): {resp.text[:200]}")
             resp.raise_for_status()
             data = resp.json()
             for item in data.get("results", []):
                 if item.get("type") == "error":
-                    raise RuntimeError(f"Turso SQL error: {item.get('error')}")
+                    err_obj = item.get("error") or {}
+                    err_text = str(err_obj)
+                    if "blocked" in err_text.lower() or "quota" in err_text.lower():
+                        raise TursoQuotaBlockedError(f"Turso quota blocked: {err_text}")
+                    raise RuntimeError(f"Turso SQL error: {err_obj}")
                 res = item.get("response", {}).get("result", {})
                 if res:
                     results.append(res)

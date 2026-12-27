@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from datetime import UTC, datetime
+
 from aggregator.connectors.base import ConnectorRegistry
 from aggregator.connectors.workday import CurlHttpTransport, WorkdayConnector
 from aggregator.models import BoardConfig, CompanyRecord
@@ -20,7 +22,7 @@ from aggregator.scheduler import ClusterRateLimiter
 from aggregator.state.local_cache import LocalCacheStore
 from aggregator.storage.base import RemoteStore
 from aggregator.storage.sqlite_store import SqliteRemoteStore
-from aggregator.storage.turso_store import TursoStore
+from aggregator.storage.turso_store import TursoQuotaBlockedError, TursoStore
 from aggregator.workers import bootstrap_board, run_daemon_cycle, run_retention_prune
 
 logger = logging.getLogger(__name__)
@@ -151,6 +153,12 @@ def build_parser() -> argparse.ArgumentParser:
     dm.add_argument("--cycles", type=int, default=None, help="Optional cap on daemon iterations")
     dm.add_argument("--concurrency", type=int, default=6)
     dm.add_argument("--no-metadata-detail", action="store_true", help="Disable post-bootstrap metadata-only GET calls")
+    dm.add_argument(
+        "--max-monthly-writes",
+        type=int,
+        default=int(os.environ.get("MAX_MONTHLY_WRITES", "9200000")),
+        help="Soft monthly write cap (0 disables). Pauses writes cleanly until next UTC month with no backlog carry-over.",
+    )
 
     pr = sub.add_parser("prune", help="Hard-delete closed jobs older than retention window")
     pr.add_argument("--retention-days", type=int, default=14)
@@ -233,27 +241,86 @@ async def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
 
                 if cmd == "run-daemon":
                     cycle = 0
-                    agg = {"cycles": 0, "boards_polled": 0, "gc_runs": 0, "new_jobs": 0, "closed_jobs": 0, "pruned": 0}
+                    prev_writes = remote.quota.rows_written
+                    agg = {"cycles": 0, "boards_polled": 0, "gc_runs": 0, "new_jobs": 0, "closed_jobs": 0, "pruned": 0, "paused_cycles": 0}
                     while args.cycles is None or cycle < args.cycles:
-                        res = await run_daemon_cycle(
-                            registry,
-                            transport,
-                            cache,
-                            remote,
-                            limiter,
-                            poll_limit=args.poll_limit,
-                            gc_limit=args.gc_limit,
-                            gc_interval_s=args.gc_hours * 3600.0,
-                            concurrency=args.concurrency,
-                            enrich_metadata=not args.no_metadata_detail,
-                        )
+                        month = datetime.now(UTC).strftime("%Y-%m")
+                        paused_month = cache.get_paused_month()
+                        if paused_month is not None:
+                            if paused_month == month:
+                                agg["paused_cycles"] += 1
+                                logger.warning(
+                                    "Monthly write cap active for %s (used=%d cap=%d); sleeping 900s to keep website live",
+                                    month,
+                                    cache.get_monthly_writes(month),
+                                    args.max_monthly_writes,
+                                )
+                                cycle += 1
+                                if args.cycles is None or cycle < args.cycles:
+                                    await asyncio.sleep(900.0)
+                                continue
+                            # New UTC month rolled over: fast-forward all boards locally so no stale backlog carries over.
+                            logger.warning(
+                                "Month rolled over (%s -> %s): clearing pause and marking boards fast-forward (no backlog backfill)",
+                                paused_month,
+                                month,
+                            )
+                            cache.mark_all_boards_fast_forward()
+                            cache.clear_paused_month()
+
+                        used_before = cache.get_monthly_writes(month)
+                        if args.max_monthly_writes > 0 and used_before >= args.max_monthly_writes:
+                            cache.set_paused_month(month)
+                            logger.warning(
+                                "Reached MAX_MONTHLY_WRITES (%d >= %d) for %s; pausing writes until next month",
+                                used_before,
+                                args.max_monthly_writes,
+                                month,
+                            )
+                            continue
+
+                        try:
+                            res = await run_daemon_cycle(
+                                registry,
+                                transport,
+                                cache,
+                                remote,
+                                limiter,
+                                poll_limit=args.poll_limit,
+                                gc_limit=args.gc_limit,
+                                gc_interval_s=args.gc_hours * 3600.0,
+                                concurrency=args.concurrency,
+                                enrich_metadata=not args.no_metadata_detail,
+                            )
+                            # Run retention prune once every ~12 hours of cycles (~500 cycles at 5s pause)
+                            if (cycle + 1) % 500 == 0:
+                                agg["pruned"] += await run_retention_prune(remote, retention_days=args.retention_days)
+                        except TursoQuotaBlockedError as exc:
+                            delta = remote.quota.rows_written - prev_writes
+                            prev_writes = remote.quota.rows_written
+                            cache.record_monthly_writes(month, delta)
+                            cache.set_paused_month(month)
+                            logger.warning("Turso BLOCKED quota hit (%s); pausing writes for %s without crash-looping", exc, month)
+                            cycle += 1
+                            if args.cycles is None or cycle < args.cycles:
+                                await asyncio.sleep(900.0)
+                            continue
+
+                        delta = remote.quota.rows_written - prev_writes
+                        prev_writes = remote.quota.rows_written
+                        total_month = cache.record_monthly_writes(month, delta)
                         cycle += 1
                         agg["cycles"] = cycle
                         for k in ("boards_polled", "gc_runs", "new_jobs", "closed_jobs"):
                             agg[k] += int(res.get(k, 0))
-                        # Run retention prune once every ~12 hours of cycles (~500 cycles at 5s pause)
-                        if cycle % 500 == 0:
-                            agg["pruned"] += await run_retention_prune(remote, retention_days=args.retention_days)
+                        if args.max_monthly_writes > 0 and total_month >= args.max_monthly_writes:
+                            cache.set_paused_month(month)
+                            logger.warning(
+                                "Reached MAX_MONTHLY_WRITES (%d >= %d) for %s; pausing writes until next month",
+                                total_month,
+                                args.max_monthly_writes,
+                                month,
+                            )
                         if args.cycles is None or cycle < args.cycles:
                             await asyncio.sleep(args.sleep_seconds)
                     return {**agg, "quota": remote.quota.as_dict()}
