@@ -1,5 +1,6 @@
 import {
   collapseDuplicateRequisitions,
+  countryCodeToFtsClause,
   decodeCursor,
   deriveRedirectUrl,
   encodeCursor,
@@ -91,36 +92,48 @@ async function handleJobs(url: URL, env: Env): Promise<Response> {
   const rawQ = url.searchParams.get("q");
   const fts = sanitizeFtsQuery(rawQ);
   const country = url.searchParams.get("country")?.trim().toUpperCase() || null;
+  const countryFts = countryCodeToFtsClause(country);
   const remote = url.searchParams.get("remote")?.trim().toLowerCase() || null;
   const timeType = url.searchParams.get("timeType")?.trim() || null;
   const company = url.searchParams.get("company")?.trim().toLowerCase() || null;
   const ats = url.searchParams.get("ats")?.trim().toLowerCase() || null;
-  const tag = url.searchParams.get("tag")?.trim().toLowerCase() || null;
+  const tag = url.searchParams.get("tag")?.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "") || null;
   const sinceParam = url.searchParams.get("since");
   let sinceIso = sinceToIso(sinceParam);
   const cursor = decodeCursor(url.searchParams.get("cursor"));
 
-  // Turso quota guard: constrain broad single-token FTS searches to last 30 days by default
-  if (fts && isBroadSingleTokenQuery(rawQ) && !sinceIso && !company) {
+  // Turso quota guard: constrain broad single-token free-text searches to last 30 days by default
+  if (fts && isBroadSingleTokenQuery(rawQ) && !sinceIso && !company && !country) {
     sinceIso = sinceToIso("30d");
   }
 
+  const ftsParts: string[] = [];
+  if (fts) ftsParts.push(`(${fts})`);
+  if (countryFts) ftsParts.push(countryFts);
+  if (tag) ftsParts.push(`tags_text : "${tag}"`);
+
   const where: string[] = ["j.is_active = 1"];
   const args: SqlArg[] = [];
+  let ctePrefix = "";
   let fromClause =
     "FROM jobs j JOIN boards b ON b.id = j.board_id JOIN companies c ON c.id = j.company_id";
 
-  if (fts) {
-    // Bound FTS candidate set before sorting to protect Turso 500M rows-read quota
+  if (ftsParts.length > 0) {
+    // Materialize the newest 400 matching FTS rowids and force CROSS JOIN so SQLite
+    // looks up jobs by integer primary key instead of scanning idx_jobs_active_sort.
+    ctePrefix =
+      "WITH f AS MATERIALIZED (" +
+      "SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ? ORDER BY rowid DESC LIMIT 400" +
+      ") ";
     fromClause =
-      "FROM (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ? LIMIT 400) f " +
-      "JOIN jobs j ON j.rowid = f.rowid " +
-      "JOIN boards b ON b.id = j.board_id " +
-      "JOIN companies c ON c.id = j.company_id";
-    args.push(fts);
+      "FROM f " +
+      "CROSS JOIN jobs j ON j.rowid = f.rowid " +
+      "CROSS JOIN boards b ON b.id = j.board_id " +
+      "CROSS JOIN companies c ON c.id = j.company_id";
+    args.push(ftsParts.join(" AND "));
   }
 
-  if (country) {
+  if (country && !countryFts) {
     where.push("j.country_code = ?");
     args.push(country);
   }
@@ -140,10 +153,6 @@ async function handleJobs(url: URL, env: Env): Promise<Response> {
     where.push("j.ats_type = ?");
     args.push(ats);
   }
-  if (tag) {
-    where.push("j.tags_text LIKE ?");
-    args.push(`%${tag}%`);
-  }
   if (sinceIso) {
     where.push("j.sort_at >= ?");
     args.push(sinceIso);
@@ -158,7 +167,7 @@ async function handleJobs(url: URL, env: Env): Promise<Response> {
   args.push(fetchLimit);
 
   const sql = `
-    SELECT j.id, j.board_id, j.company_id, c.slug AS company_slug, j.company_name,
+    ${ctePrefix}SELECT j.id, j.board_id, j.company_id, c.slug AS company_slug, j.company_name,
            j.ats_type, j.external_path, j.external_req_id, j.dedup_key,
            j.title, j.locations_text, j.additional_locs, j.country_code,
            j.remote_type, j.time_type, j.tags_text, j.posted_label,

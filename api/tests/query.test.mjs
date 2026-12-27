@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   collapseDuplicateRequisitions,
+  countryCodeToFtsClause,
   decodeCursor,
   deriveRedirectUrl,
   encodeCursor,
@@ -85,4 +86,11 @@ test("isAllowedWorkdayLogoBaseUrl allows only https Workday hosts", () => {
   assert.equal(isAllowedWorkdayLogoBaseUrl("https://wd1.myworkdaysite.com/recruiting/tjx/TJX"), true);
   assert.equal(isAllowedWorkdayLogoBaseUrl("http://dlapiper.wd1.myworkdayjobs.com/dlapiper"), false);
   assert.equal(isAllowedWorkdayLogoBaseUrl("https://evil.example.com/assets/logo"), false);
+});
+
+test("countryCodeToFtsClause maps ISO codes to FTS5 location filters", () => {
+  assert.match(countryCodeToFtsClause("IN") || "", /"india"/);
+  assert.match(countryCodeToFtsClause("in") || "", /"bengaluru"/);
+  assert.equal(countryCodeToFtsClause("ZZ"), null);
+  assert.equal(countryCodeToFtsClause(null), null);
 });

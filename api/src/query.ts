@@ -123,3 +123,33 @@ export function isAllowedWorkdayLogoBaseUrl(rawUrl: string): boolean {
     return false;
   }
 }
+
+const COUNTRY_FTS_TERMS: Record<string, string[]> = {
+  US: ['"united states"', '"usa"'],
+  IN: ['"india"', '"bengaluru"', '"bangalore"', '"hyderabad"', '"mumbai"', '"pune"', '"chennai"', '"noida"', '"gurugram"', '"gurgaon"'],
+  GB: ['"united kingdom"', '"uk"', '"london"', '"england"', '"scotland"'],
+  CA: ['"canada"', '"toronto"', '"vancouver"', '"montreal"', '"ottawa"'],
+  DE: ['"germany"', '"deutschland"', '"berlin"', '"munich"', '"frankfurt"'],
+  AU: ['"australia"', '"sydney"', '"melbourne"', '"brisbane"'],
+  SG: ['"singapore"'],
+  NL: ['"netherlands"', '"amsterdam"', '"rotterdam"'],
+  IE: ['"ireland"', '"dublin"'],
+  FR: ['"france"', '"paris"'],
+  CH: ['"switzerland"', '"zurich"', '"geneva"'],
+  SE: ['"sweden"', '"stockholm"'],
+  PL: ['"poland"', '"warsaw"', '"krakow"'],
+  ES: ['"spain"', '"madrid"', '"barcelona"'],
+  JP: ['"japan"', '"tokyo"'],
+  BR: ['"brazil"', '"brasil"', '"sao paulo"'],
+};
+
+/**
+ * Map an ISO country code to an FTS5 `locations_text` clause so country filtering works
+ * immediately on bootstrapped jobs whose `country_code` column was not detail-enriched.
+ */
+export function countryCodeToFtsClause(countryCode: string | null): string | null {
+  if (!countryCode) return null;
+  const terms = COUNTRY_FTS_TERMS[countryCode.trim().toUpperCase()];
+  if (!terms || terms.length === 0) return null;
+  return `locations_text : (${terms.join(" OR ")})`;
+}
